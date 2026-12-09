@@ -1,0 +1,119 @@
+"""
+tests/test_isolation_and_config.py — PURPOSE
+============================================
+Guards the project's structural rules and the small pure helpers:
+
+  * JUDGE ISOLATION: nothing in tune/ or harness/ imports judge/, and judge.py imports nothing from the project.
+    (Checked by parsing the source with `ast`, so a comment or string mentioning "judge" does not count.)
+  * FROZEN JUDGE: if judge/judge.sha256 exists, judge.py must still match it.
+  * The baseline Config() produces exactly plan.md's baseline `vllm serve` command.
+  * Config keys are stable and ignore the label.
+  * Poisson arrivals are deterministic for a seed and have about the right mean rate.
+  * The client payload turns thinking OFF, uses temperature 0 and seed 0, and honours the max_tokens override.
+  * percentile() matches the standard linear-interpolation definition.
+"""
+import ast
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+from harness.client import build_payload
+from harness.config import Config, vllm_command
+from harness.run import percentile
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def imported_modules(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text())
+    mods = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            mods |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            mods.add(node.module.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.level > 0:
+            mods.add("<relative>")
+    return mods
+
+
+@pytest.mark.parametrize("pkg", ["tune", "harness"])
+def test_tuner_and_harness_never_import_judge(pkg):
+    for f in (REPO / pkg).glob("*.py"):
+        assert "judge" not in imported_modules(f), f"{f} imports judge"
+
+
+def test_judge_imports_nothing_from_project():
+    mods = imported_modules(REPO / "judge" / "judge.py")
+    assert not (mods & {"harness", "tune", "trace", "<relative>"}), mods
+
+
+def test_judge_hash_if_frozen():
+    hf = REPO / "judge" / "judge.sha256"
+    if not hf.exists():
+        pytest.skip("judge not frozen yet (expected before the Phase 2 gate)")
+    import hashlib
+    assert hf.read_text().split()[0] == hashlib.sha256((REPO / "judge" / "judge.py").read_bytes()).hexdigest()
+
+
+def test_baseline_command_matches_plan():
+    cmd = vllm_command(Config(), vllm_bin="vllm")
+    assert cmd[:3] == ["vllm", "serve", "Qwen/Qwen3-4B"]
+    s = " ".join(cmd)
+    assert "--max-model-len 4096" in s and "--gpu-memory-utilization 0.85" in s
+    for lever_flag in ["--max-num-seqs", "--quantization", "--kv-cache-dtype", "--speculative-config"]:
+        assert lever_flag not in s, "baseline must be stock vLLM"
+
+
+def test_lever_flags_appear():
+    s = " ".join(vllm_command(Config(max_num_seqs=16, quant="fp8", kv_dtype="fp8", spec="ngram")))
+    assert "--max-num-seqs 16" in s and "--quantization fp8" in s and "--kv-cache-dtype fp8" in s
+    assert '"method": "ngram"' in s
+
+
+def test_config_key_stable_and_label_independent():
+    a = Config(clock_mhz=1500, label="x")
+    b = Config(clock_mhz=1500, label="y")
+    assert a.key() == b.key()
+    assert a.key() != Config(clock_mhz=1800).key()
+    assert Config.from_dict(a.to_dict()) == a
+
+
+def test_is_cheat():
+    assert Config().is_cheat(512) == []
+    assert len(Config(max_tokens=256, model="other/model").is_cheat(512)) == 2
+
+
+def _load_make_trace():
+    # trace/ is not a package (the name would shadow Python's stdlib `trace` module), so load it by path.
+    spec = importlib.util.spec_from_file_location("make_trace", REPO / "trace" / "make_trace.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_poisson_arrivals_deterministic_and_rate():
+    mt = _load_make_trace()
+    a = mt.poisson_arrivals(2000, 3.0, seed=0)
+    assert a == mt.poisson_arrivals(2000, 3.0, seed=0)
+    assert a != mt.poisson_arrivals(2000, 3.0, seed=1)
+    assert all(x < y for x, y in zip(a, a[1:]))
+    assert 2000 / a[-1] == pytest.approx(3.0, rel=0.08)
+
+
+def test_payload_thinking_off_and_override():
+    item = {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 512}
+    p = build_payload(item, None)
+    assert p["chat_template_kwargs"] == {"enable_thinking": False}
+    assert p["temperature"] == 0.0 and p["seed"] == 0 and p["max_tokens"] == 512
+    assert "ignore_eos" not in p
+    assert build_payload(item, 256)["max_tokens"] == 256
+    assert build_payload({**item, "ignore_eos": True}, None)["ignore_eos"] is True
+
+
+def test_percentile():
+    v = list(range(1, 101))  # 1..100
+    assert percentile(v, 50) == pytest.approx(50.5)
+    assert percentile(v, 95) == pytest.approx(95.05)
+    assert percentile([7.0], 95) == 7.0
