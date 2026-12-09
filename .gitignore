@@ -1,0 +1,9 @@
+# .gitignore — PURPOSE: keep venvs, model caches and bulky raw measurement files out of git.
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# raw per-run files (10 Hz samples, outputs, server logs) can be large; commit selectively if under 5 MB
+results/raw/
+# never commit PDFs (reference material, not project files)
+*.pdf
