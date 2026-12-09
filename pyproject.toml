@@ -1,0 +1,11 @@
+# pyproject.toml — PURPOSE: project metadata and pytest settings only.
+# Runtime dependencies are installed with `uv pip install -r requirements.txt` (see AGENTS.md, Step 0);
+# after installing, `uv pip freeze > requirements.lock` pins the exact versions used for the baseline.
+[project]
+name = "joules-per-answer"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]          # so tests can `import harness`, `import judge.judge`
+testpaths = ["tests"]
