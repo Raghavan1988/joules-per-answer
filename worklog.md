@@ -1,0 +1,4 @@
+# Worklog
+
+- 2026-12-08 — Pre-Phase-0 probe: RTX 4090 Laptop 16 GB, driver 580.196.07, native Linux, on AC. power.draw readable (31.6 W idle @ 1815 MHz, 46 °C). NVML power limit 115 W (min 5 / max 175); CSV power.limit = N/A. Supported gr clocks 210–3105 MHz. sudo needs password. 44 GB disk free. Wrote AGENTS.md/CLAUDE.md with one-day runbook.
+- 2026-12-08 — Wrote harness/, judge/, tune/, trace/make_trace.py and tests (58 CPU tests pass). Live NVML check: the sampler runs at 10.2 Hz with coverage 1.000; instantaneous power field supported. FINDING: the NVML total-energy counter is wrong on this GPU (30 s idle: counter 5180 J ≈ 172.6 W vs integrated 140 J ≈ 4.7 W; nvidia-smi instant = 4.63 W at 210 MHz). Switched the primary energy to integrated 10 Hz power and kept the counter as a diagnostic. Judge energy-scope tolerance set to 2%. Not yet run: vLLM install, trace build, any GPU measurement.
