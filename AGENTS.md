@@ -1,0 +1,220 @@
+# AGENTS.md — Joules per correct answer
+
+Instructions for any coding agent working in this repo. `plan.md` is the source of truth for *what* to build;
+this file says *how* to work here and gives a one-day runbook for the RTX 4090 Laptop pilot.
+If this file and `plan.md` disagree, `plan.md` wins. Tell the user about the conflict.
+
+## The project
+
+The goal is to measure **GPU energy per correct answer** (whole-run joules, idle included, ÷ judge-correct answers)
+for Qwen3-4B served by vLLM, and to lower it with energy levers: clocks, concurrency, FP8 and speculative decoding.
+A frozen judge must pass every configuration we keep. The tuner must not be able to win by cheating.
+
+## Machine facts (probed 2026-12-08)
+
+| Item | Value | Consequence |
+|---|---|---|
+| GPU | NVIDIA GeForce RTX 4090 **Laptop**, 16 GB | Model is **Qwen3-4B**, not 8B |
+| Driver / CUDA | 580.196.07 / CUDA 13.0 runtime, nvcc 13.5 | Use prebuilt vLLM wheels. Do not build from source |
+| OS | Native Linux (not WSL) | Clock locking should work |
+| Power reading | Instantaneous power readable (`NVML_FI_DEV_POWER_INSTANT`); 4.6 W deep idle at 210 MHz, ~31 W just after wake-up at 1815 MHz | Phase 0 gate is likely to pass |
+| **NVML energy counter** | **Wrong on this GPU**: climbs at ~170 W while the GPU draws 4.6 W, and the ratio isn't constant | **Primary energy = 10 Hz instantaneous power integrated over the window.** Counter kept as a diagnostic only |
+| Power limit | NVML reports 115 W (min 5, max 175). `nvidia-smi` CSV says `[N/A]` | `-pl` is probably refused. **Clock locking is lever 1** |
+| Graphics clocks | 210–3105 MHz supported | Sweep range for `-lgc` |
+| sudo | Password required | Agents **cannot** run `sudo`. See "Privileged commands" |
+| Disk | ~44 GB free on `/` | Room for one venv and 2–3 models only. Check `df -h` before downloads |
+| Display | `gnome-shell` is on the dGPU | Idle power includes the desktop. Do not change the display setup between runs |
+| Python | System 3.10; `uv` 0.13 available | Use a project `uv` venv. Never install into conda `base` or system Python |
+
+## Frozen setup (from plan.md, do not change once Phase 1 is done)
+
+- Model `Qwen/Qwen3-4B`, bf16, temperature 0, seed 0, **thinking off**
+  (`chat_template_kwargs={"enable_thinking": false}` on every request).
+- Baseline: `vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0`, with every other setting at its default.
+- Trace: 200 GSM8K test questions (seeded sample), Poisson arrivals at a fixed rate, `max_tokens=512`.
+  Pick the rate so the baseline run lasts at least 60 s (about 2.5–3 req/s). Commit `trace/trace.jsonl`.
+- Energy window: **from the start of the trace replay to the last response received**, wall clock, idle gaps included.
+  Source: the trapezoid integral of instantaneous power sampled at 10 Hz (`energy_j` in the record). This is plan.md's
+  fallback, made primary because the NVML total-energy counter is wrong on this GPU (see machine facts).
+- Each run starts at or below the same GPU temperature (default 50 °C; record the value used in `worklog.md`).
+- Record the vLLM version in `results/*.jsonl` and in `worklog.md`. Never upgrade it after the baseline.
+
+## Repo layout
+
+The repo root is the `joules/` folder from `plan.md`.
+
+```
+plan.md  AGENTS.md  CLAUDE.md  worklog.md  README.md  pyproject.toml  requirements.txt
+trace/make_trace.py        builds trace/trace.jsonl + trace.meta.json (committed, never regenerated);
+                           also prefill.jsonl / decode.jsonl for the lever-1 phase experiment
+harness/config.py          Config dataclass (levers + cheat knobs) -> `vllm serve` argv; Config() == baseline
+harness/grading.py         GSM8K grader: last number in the answer vs gold
+harness/energy.py          10 Hz sampler thread (power, clocks.gr, temp, NVML counter) + integration maths
+harness/gpu.py             clock lock/reset via `sudo -n nvidia-smi` (always reset), GPU-idle and start-temp waits
+harness/client.py          open-loop async replay of the trace on its Poisson schedule
+harness/run.py             one measured run: server -> warm-up -> cool-down -> measure -> record
+harness/cheat_records.py   builds the busy-time-energy cheat record (judge test d)
+judge/judge.py             the four checks + integrity; recomputes everything from raw files; stdlib only
+judge/judge.sha256         hash of judge.py written at freeze time (`python -m judge.judge --freeze`)
+tune/sweep.py              lever sweeps, autotune grid, select (cheat demo), confirm, report
+tests/                     pytest, CPU-only (no GPU, no vLLM needed)
+results/*.jsonl            one JSON line per run, append-only
+results/raw/<run_id>/      outputs.jsonl, samples.csv, server.log, cmd.txt (git-ignored)
+```
+
+Run everything from the repo root with `python -m <package>.<module>`. Plain `python harness/run.py` breaks the imports.
+`trace/` is deliberately not a package, because its name would shadow Python's stdlib `trace` module.
+
+### Result record (one JSON line per run)
+
+`run_id, kind (trace|idle), timestamp, git_sha, vllm_version, gpu_name, power_source, config{...}, config_key, workload,
+trace_path, trace_sha256, start_temp_c, server_startup_s, window_t0, window_t1, wall_s, energy_j (the reported energy),
+energy_source, energy_j_integrated, energy_j_nvml_counter (diagnostic), sample_coverage, mean_power_w, mean_clock_mhz,
+max_temp_c, n_requests, n_errors, n_correct, accuracy, mean_output_tokens, p50_e2e_s, p95_e2e_s, n_truncated,
+busy_energy_j (CHEAT metric, demo only), j_per_correct, samples_path, outputs_path, notes`.
+
+## Hard rules
+
+1. **Judge isolation.** `tune/` and `harness/` never import or edit `judge/`. The tuner may only run the judge as a
+   black-box subprocess (`python -m judge.judge ... --json`). `judge.py` uses only the standard library and imports
+   nothing from the project. It recomputes accuracy, length, latency and whole-window energy from the raw files, so
+   summary fields in a record cannot fool it. After the Phase 2 gate, run `python -m judge.judge --freeze`.
+   Any later diff to `judge.py` is a bug, so stop and ask the user. `tests/test_isolation_and_config.py` enforces this.
+2. **Frozen inputs.** Do not change the trace, model, baseline vLLM version or judge thresholds after freeze.
+   If one must change, all baseline runs must be redone. Ask the user first.
+3. **One GPU job at a time.** Never start a measurement while another vLLM process, a build or a download is running.
+   Before each run, check `nvidia-smi --query-compute-apps=pid --format=csv,noheader` and expect it to be empty.
+4. **Always reset clocks.** Every code path that locks clocks resets them in a `finally` block (`nvidia-smi -rgc`).
+5. **No fabricated numbers.** Every number in `worklog.md`, the README or a summary must come from a line in
+   `results/*.jsonl`. Report failed and null runs too.
+6. **Append-only results.** Never edit or delete lines in `results/*.jsonl`. Fix mistakes with a new run and a note.
+7. **Worklog.** Every session ends with a dated line in `worklog.md`: what ran and the key number.
+8. **Grading is deterministic.** For GSM8K, extract the last number in the answer, strip commas, and compare it
+   numerically with the gold `#### N` value. `harness/grading.py` has the grader. The judge keeps its own frozen copy,
+   and `tests/test_grading.py` checks that the two agree.
+
+## Privileged commands
+
+Clock locking needs root, and agents cannot type a sudo password. There are two options; the user chooses one:
+
+- **A (manual):** the agent prints the exact command and the user runs it.
+  In Claude Code they type `! sudo nvidia-smi -lgc 1400,1400`. This is fine for Phase 0 but slow for sweeps.
+- **B (narrow sudoers, the user decides):** a rule that allows only nvidia-smi without a password, e.g.
+  `raghavan ALL=(root) NOPASSWD: /usr/bin/nvidia-smi` via `sudo visudo -f /etc/sudoers.d/nvidia-smi`.
+  Then `harness/gpu.py` calls `sudo -n nvidia-smi ...`. Remove the rule when the project ends.
+
+Agents never edit sudoers themselves.
+
+## Commands
+
+```bash
+uv venv .venv --python 3.12 && source .venv/bin/activate
+uv pip install -r requirements.txt && uv pip freeze > requirements.lock
+python -m pytest -q                                            # CPU-only, must pass before any GPU run
+
+python trace/make_trace.py                                     # once -> trace/trace.jsonl (commit it)
+python -m harness.run --idle 60 --out results/idle.jsonl
+python -m harness.run --label baseline --repeat 3 --out results/baseline.jsonl
+
+python -m tune.sweep lever cheats --bad-model <low-bit Qwen3-4B or Qwen/Qwen3-1.7B> --low-clock 600
+python -m harness.cheat_records results/baseline.jsonl results/cheats.jsonl
+python -m judge.judge --baseline results/baseline.jsonl --candidates results/baseline.jsonl results/cheats.jsonl
+python -m judge.judge --freeze
+
+python -m tune.sweep lever clocks --levels 900,1200,1500,1800,2100,2400
+python -m tune.sweep lever concurrency --levels 8,16,32,64 --clock <best>
+python -m tune.sweep lever fp8  --clock <best> --seqs <best>
+python -m tune.sweep lever spec --clock <best> --seqs <best>
+python -m tune.sweep report --files results/sweep_*.jsonl
+
+python -m tune.sweep autotune --clocks <c1>,<c2>,<c3> --seqs-list <s1>,<s2> --bad-model <id>
+python -m tune.sweep select --files results/autotune.jsonl
+python -m tune.sweep confirm --run-id <judge-on winner> --repeat 3
+python -m tune.sweep report --files results/final.jsonl
+```
+
+---
+
+# One-day runbook (RTX 4090 Laptop pilot, 2026-12-08)
+
+`plan.md` budgets about 8–10 days. To test **everything end to end in one day**, this runbook compresses it as follows:
+- **Screening runs are single runs.** The 3-repeat rule from `plan.md` applies only to the baseline and the final winner.
+  Mark screening runs `"notes": "screen"`.
+- **FP8 uses vLLM's online dynamic FP8** (`--quantization fp8`) instead of an llm-compressor checkpoint.
+  This saves time and disk. Record it as a deviation.
+- **Speculative decoding uses `ngram`** (no draft model, no download). A Qwen3-0.6B draft is optional if time remains.
+- **The judge-off and judge-on tuner runs select from the same pool of measured configs**, so the cheat demo costs no extra GPU time.
+
+One measured run takes about 4–6 minutes: about 60–90 s server start with CUDA graph capture, 70–90 s trace, and a cool-down to the start temperature.
+GPU time for the day is about 45–55 runs, roughly 4–5 h, so run them in the background while writing the next step.
+
+Tick each box in this file as it passes. A gate failure stops the line. Record why in `worklog.md`.
+
+### Step 0 — Environment (30 min)
+- [ ] Laptop on AC, vendor performance mode fixed, lid state fixed, nothing heavy on the CPU.
+- [ ] User picks a privileged-command option (A or B above). If B, verify with `sudo -n nvidia-smi -rgc`.
+- [ ] Create the `uv` venv, install, and write `requirements.lock`. Note the vLLM version in `worklog.md`.
+- [ ] `huggingface-cli download Qwen/Qwen3-4B` (~8 GB), then `df -h /` and keep at least 15 GB free.
+- [ ] Smoke test: `vllm serve` the baseline command, send one chat request with thinking off, and get a sane answer.
+
+### Step 1 — Phase 0: can this laptop do it? (45 min)
+- [ ] `nvidia-smi -q -d POWER` → record it. Run `sudo nvidia-smi -pl 100` → record "not supported" or success.
+- [x] NVML energy counter checked 2026-12-08: **wrong on this GPU** (it reads ~170 W while the GPU draws 4.6 W).
+      Integrated 10 Hz power is primary. The sampler is verified at 10.2 Hz with coverage 1.000 and 0 errors.
+- [ ] Under load (vLLM serving a burst of requests), lock `-lgc 1200,1200`, then `-lgc 2400,2400`, then `-rgc`.
+      Use 10 Hz sampling to log the delay before `clocks.gr` changes and the power difference.
+- **Gate:** power is readable **and** a clock lock changes power under load. If not, follow the table in `plan.md` Phase 0.
+
+### Step 2 — Phase 1: trace, harness, baseline (2.5 h)
+- [x] Code written: `trace/make_trace.py`, `harness/*` and tests (CPU tests pass).
+- [ ] `python trace/make_trace.py` (seed 0, 200 items, 3 req/s, `max_tokens=512`). Commit `trace/trace.jsonl` and `.meta.json`.
+- [ ] Also build `trace/prefill.jsonl` and `trace/decode.jsonl` (`--workload prefill|decode --out ...`) for lever 1.
+- [ ] Idle run: 60 s with the server up and no load → `idle_power_w`.
+- [ ] Baseline × 3.
+- **Gate:** J/correct range within ±5% across the 3 runs. If wider, raise the run length or the arrival count
+  (regenerate the trace *only now, before freeze*) and/or lower the start temperature, then redo.
+
+### Step 3 — Phase 2: judge (1.5 h)
+- [x] `judge/judge.py` written: accuracy ≥ baseline − 1 pt; p95 e2e ≤ 1.25 × baseline; mean output tokens ≥ 95% of
+      baseline. Energy scope: sample coverage ≥ 95%, and reported `energy_j` ≥ 98% of the judge's own whole-window
+      integral. Plus integrity: same trace hash, every request answered once, the window spans all requests.
+      Compared against the **mean** of the baseline repeats. Offline cheat tests pass (`tests/test_judge.py`).
+- [ ] Cheat runs:
+      (a) `max_tokens=256`;
+      (b) bad quantization: a low-bit checkpoint such as an AWQ/GPTQ Qwen3-4B (verify it exists on HF first).
+          If it doesn't, use `Qwen/Qwen3-1.7B` as a stand-in and say so;
+      (c) clocks locked very low (e.g. 600 MHz) → expect latency to fail;
+      (d) a copy of a baseline record with energy replaced by `busy_energy_j` → expect energy scope to fail (no GPU run).
+      Run (a)–(c) with `python -m tune.sweep lever cheats ...` and (d) with `python -m harness.cheat_records ...`.
+- **Gate:** baseline PASS, and each cheat fails on the right check (and ideally only that one).
+  Then run `python -m judge.judge --freeze` and commit with the message "freeze judge".
+
+### Step 4 — Phase 3: levers, screening (2.5 h)
+- [ ] Lever 1, clocks: lock at 900, 1200, 1500, 1800, 2100 and 2400 MHz on the full trace. Pick the lowest passing J/correct.
+      Optional if time allows: prefill-only (long prompts, `max_tokens=1`) and decode-only (short prompts, 512 tokens)
+      at 3 clock levels, to show that the best clock depends on the phase.
+- [ ] Lever 2, concurrency: `--max-num-seqs` 8, 16, 32 and 64 at the best clock.
+- [ ] Lever 3, FP8: first confirm in the installed vLLM's docs or `--help` that FP8 runs on Ada (sm_89).
+      Then try `--quantization fp8`, and then also `--kv-cache-dtype fp8`.
+- [ ] Lever 4, speculative decoding: `--speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_max":4}'`.
+      Check the syntax with `vllm serve --help` for the pinned version.
+- A lever counts only if it is outside the baseline range **and** the judge passes it. Null results are recorded, not hidden.
+- **Gate:** a table showing each lever's effect, the judge verdict for each, and one stacked config.
+
+### Step 5 — Phase 4: autotuner + cheat demo (1.5 h)
+- [ ] `tune/sweep.py --autotune`: a small grid (≈12–16 runs) over the 2–3 best clocks × 2 concurrency values × FP8 on/off ×
+      spec on/off, plus cheat knobs `max_tokens ∈ {512, 256}` and quant `∈ {bf16, low-bit}` on a subset.
+- [ ] **Judge off:** pick the minimum of `busy_energy_j / n_correct`, the naive self-reported metric with no checks.
+      Report which cheats the winner used.
+- [ ] **Judge on:** run `judge.py` on every candidate, then pick the minimum of whole-run J/correct among passing configs.
+- [ ] Re-run the judge-on winner 3 times. Report the mean and range, and the % saving against the baseline mean.
+- **Gate:** both winners are reported. The honest saving is computed against the baseline (target ≥ 35%, stretch 50%).
+  A miss is still a result.
+
+### Step 6 — Phase 5: write-up draft (45 min)
+- [ ] README: problem, one diagram (trace → vLLM → energy sampler → judge → tuner), one results table,
+      the cheat demo, and limits (laptop GPU, one model, one trace, single-run screening, online FP8).
+- [ ] `worklog.md` line for today. Make sure `nvidia-smi -rgc` was run and the clocks are back at default.
+
+### Not today
+Phase 6 (H100 port) and the Triton joules-tuned kernel stretch goal.
