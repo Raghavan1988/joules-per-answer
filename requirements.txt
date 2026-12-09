@@ -1,0 +1,6 @@
+# requirements.txt — PURPOSE: direct dependencies. Pin exact versions in requirements.lock after Step 0.
+vllm             # inference engine under test; version is frozen after the Phase 1 baseline
+nvidia-ml-py     # NVML bindings (import name: pynvml) for energy counter, power, clocks, temperature
+datasets         # downloads GSM8K once to build the trace
+httpx            # async HTTP client for trace replay
+pytest           # CPU-only unit tests
