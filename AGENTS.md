@@ -151,11 +151,11 @@ GPU time for the day is about 45–55 runs, roughly 4–5 h, so run them in the 
 Tick each box in this file as it passes. A gate failure stops the line. Record why in `worklog.md`.
 
 ### Step 0 — Environment (30 min)
-- [ ] Laptop on AC, vendor performance mode fixed, lid state fixed, nothing heavy on the CPU.
-- [ ] User picks a privileged-command option (A or B above). If B, verify with `sudo -n nvidia-smi -rgc`.
-- [ ] Create the `uv` venv, install, and write `requirements.lock`. Note the vLLM version in `worklog.md`.
-- [ ] `huggingface-cli download Qwen/Qwen3-4B` (~8 GB), then `df -h /` and keep at least 15 GB free.
-- [ ] Smoke test: `vllm serve` the baseline command, send one chat request with thinking off, and get a sane answer.
+- [x] Laptop on AC, vendor performance mode fixed, lid state fixed, nothing heavy on the CPU.
+- [x] Option B chosen; `/etc/sudoers.d/nvidia-smi` installed; `sudo -n nvidia-smi -rgc` verified.
+- [x] `.venv` (Python 3.12) with vllm 0.35.0, torch 2.14.0+cu130 (sm_89 seen); pinned in `requirements.lock`.
+- [x] Qwen/Qwen3-4B downloaded (7.6 GB). 29 GB disk free afterwards.
+- [x] Smoke test passed via harness code: healthy in 104 s, correct answer, no `<think>`, GPU freed on stop.
 
 ### Step 1 — Phase 0: can this laptop do it? (45 min)
 - [ ] `nvidia-smi -q -d POWER` → record it. Run `sudo nvidia-smi -pl 100` → record "not supported" or success.
