@@ -19,9 +19,10 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-# A number: optional minus sign, digits with optional thousands commas, optional decimal part.
-#   matches: "42", "-3", "1,234", "1,234.50", ".5" is NOT matched (GSM8K answers are never written like that)
-_NUMBER_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+# A number: optional minus sign, then EITHER digits with optional thousands commas and decimals, OR a bare decimal.
+#   matches: "42", "-3", "1,234", "1,234.50", ".5" (-> 0.5), "-.25" (-> -0.25)
+# Grading policy decision (review note): a bare leading-decimal number is read as written (".5" = 0.5), not as "5".
+_NUMBER_RE = re.compile(r"-?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
 
 
 def parse_gold(solution: str) -> str:
