@@ -18,6 +18,10 @@ Safety guarantees:
   * `assert_gpu_idle()`: refuses to measure while another process computes on the GPU. A failed query also refuses
     (fails closed, review R07).
   * `wait_for_temp()`: every run starts from the same temperature (plan.md: thermal throttling on laptops).
+  * `machine_state()` / `check_machine_state()`: every run requires the laptop on AC power, the fixed CPU power
+    profile and the GPU's normal power limit, and records all three (plan.md "Assumptions": battery or changing modes
+    make energy numbers meaningless). Added 2026-12-09 after a Phase 0 attempt found the laptop on battery, where the
+    driver cut the GPU power limit from 115 W to 50 W.
 """
 from __future__ import annotations
 
@@ -35,6 +39,15 @@ LOCK_PATH = Path(os.environ.get("JOULES_GPU_LOCK", "/tmp/joules-per-answer-gpu0.
 
 class PrivilegeError(RuntimeError):
     """Raised when `sudo -n nvidia-smi ...` is refused."""
+
+
+# Expected laptop state for every measured run. Change these only together with a fresh baseline.
+EXPECTED_CPU_PROFILE = os.environ.get("JOULES_CPU_PROFILE", "performance")   # powerprofilesctl profile
+EXPECTED_GPU_POWER_LIMIT_W = 115.0                                         # default limit on AC (probed 2026-12-08)
+
+
+class MachineStateError(RuntimeError):
+    """The laptop is not in the fixed measurement state (on battery, wrong CPU profile, reduced GPU power limit)."""
 
 
 class MachineStateUnknown(RuntimeError):
@@ -151,3 +164,49 @@ def wait_for_temp(nvml, max_temp_c: float, timeout_s: float = 900.0, poll_s: flo
         time.sleep(poll_s)
         t = nvml.temp_c()
     return t
+
+
+def _ac_online() -> Optional[bool]:
+    """True if a mains adapter reports online, False if none does, None if the machine exposes no adapter."""
+    mains = []
+    for d in Path("/sys/class/power_supply").glob("*"):
+        try:
+            if (d / "type").read_text().strip() == "Mains":
+                mains.append((d / "online").read_text().strip() == "1")
+        except OSError:
+            continue
+    return any(mains) if mains else None
+
+
+def _cpu_profile() -> Optional[str]:
+    """Current power-profiles-daemon profile (performance / balanced / power-saver), or None if unavailable."""
+    try:
+        out = subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True, timeout=10)
+        return out.stdout.strip() or None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def machine_state(nvml) -> dict:
+    """Snapshot of the laptop state that affects energy. Stored in every run record."""
+    return {"ac_online": _ac_online(), "cpu_profile": _cpu_profile(), "gpu_power_limit_w": nvml.power_limit_w()}
+
+
+def check_machine_state(nvml, when: str) -> dict:
+    """
+    Raise MachineStateError unless the laptop is on AC, in the expected CPU profile, at the expected GPU power limit.
+    `when` ("before" / "after") is only used in the message. Returns the snapshot.
+    """
+    st = machine_state(nvml)
+    problems = []
+    if st["ac_online"] is not True:
+        problems.append(f"AC adapter not online ({st['ac_online']}): plug the laptop in")
+    if st["cpu_profile"] != EXPECTED_CPU_PROFILE:
+        problems.append(f"CPU profile is {st['cpu_profile']!r}, expected {EXPECTED_CPU_PROFILE!r}: "
+                        f"run `powerprofilesctl set {EXPECTED_CPU_PROFILE}`")
+    if st["gpu_power_limit_w"] is None or abs(st["gpu_power_limit_w"] - EXPECTED_GPU_POWER_LIMIT_W) > 0.5:
+        problems.append(f"GPU power limit is {st['gpu_power_limit_w']} W, expected {EXPECTED_GPU_POWER_LIMIT_W} W "
+                        f"(on battery or a different laptop power mode?)")
+    if problems:
+        raise MachineStateError(f"machine not in measurement state {when} the run: " + "; ".join(problems))
+    return st
