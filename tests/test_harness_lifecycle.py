@@ -10,7 +10,9 @@ Failure-injection tests for the measurement lifecycle in harness/run.py and harn
   R08  every attempt appends exactly one record; failures record stage + error and no invented metrics; a cleanup
        failure after a good measurement keeps the raw evidence and raises MachineStateUnknown
   R14  a failed clock reset raises MachineStateUnknown (no silent "unlocked" baseline), keeping the original error
-  plus: a successful attempt ends its window at the last response and records energy from the samples.
+  plus: a successful attempt ends its window at the last response and records energy from the samples;
+        the machine-state check refuses battery / wrong CPU profile / reduced GPU power limit, and a state change
+        during the run fails the attempt.
 """
 import contextlib
 import json
@@ -47,6 +49,9 @@ class FakeNvml:
     def temp_c(self):
         return 45.0
 
+    def power_limit_w(self):
+        return 115.0
+
 
 class FakeProc:
     pid = 999999
@@ -67,6 +72,8 @@ def harness_env(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "Nvml", lambda idx=0: FakeNvml())
     monkeypatch.setattr(gpu, "LOCK_PATH", tmp_path / "gpu.lock")
     monkeypatch.setattr(gpu, "locked_clocks", lambda mhz: contextlib.nullcontext())
+    monkeypatch.setattr(gpu, "_ac_online", lambda: True)
+    monkeypatch.setattr(gpu, "_cpu_profile", lambda: "performance")
     monkeypatch.setattr(R, "start_server", lambda *a, **k: FakeProc())
     monkeypatch.setattr(R, "wait_healthy", lambda *a, **k: 1.0)
     monkeypatch.setattr(R.client, "warmup", lambda *a, **k: None)
@@ -242,3 +249,40 @@ def test_locked_clocks_always_resets_on_success(monkeypatch):
     with gpu.locked_clocks(1200):
         pass
     assert calls == [("-rgc",), ("-lgc", "1200,1200"), ("-rgc",)]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Machine state (laptop on AC, fixed CPU profile, normal GPU power limit)
+# ---------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("ac,profile,limit,msg", [
+    (False, "performance", 50.0, "AC adapter not online"),
+    (True, "power-saver", 115.0, "CPU profile"),
+    (True, "performance", 50.0, "GPU power limit"),
+])
+def test_machine_state_check_refuses_bad_state(monkeypatch, ac, profile, limit, msg):
+    monkeypatch.setattr(gpu, "_ac_online", lambda: ac)
+    monkeypatch.setattr(gpu, "_cpu_profile", lambda: profile)
+    nv = FakeNvml()
+    nv.power_limit_w = lambda: limit
+    with pytest.raises(gpu.MachineStateError, match=msg):
+        gpu.check_machine_state(nv, "before")
+
+
+def test_battery_refuses_before_starting_server(harness_env, monkeypatch):
+    monkeypatch.setattr(gpu, "_ac_online", lambda: False)
+    monkeypatch.setattr(R, "start_server", lambda *a, **k: pytest.fail("must not start the server on battery"))
+    with pytest.raises(gpu.MachineStateError):
+        R.run_once(Config(), harness_env["out"], harness_env["trace"])
+    (rec,) = records(harness_env["out"])
+    assert rec["status"] == "failed" and rec["failure_stage"] == "preflight"
+
+
+def test_unplugging_during_run_fails_the_attempt(harness_env, monkeypatch):
+    states = iter([True, False])                     # on AC before the run, on battery after it
+    monkeypatch.setattr(gpu, "_ac_online", lambda: next(states))
+    monkeypatch.setattr(R.client, "replay", good_replay)
+    with pytest.raises(gpu.MachineStateError, match="after the run"):
+        R.run_once(Config(), harness_env["out"], harness_env["trace"])
+    (rec,) = records(harness_env["out"])
+    assert rec["status"] == "failed" and rec["failure_stage"] == "record"
+    assert rec["machine_state_before"]["ac_online"] is True
