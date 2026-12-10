@@ -1,8 +1,107 @@
 # Worklog
 
-- 2026-12-08 — Pre-Phase-0 probe: RTX 4090 Laptop 16 GB, driver 580.196.07, native Linux, on AC. power.draw readable (31.6 W idle @ 1815 MHz, 46 °C). NVML power limit 115 W (min 5 / max 175); CSV power.limit = N/A. Supported gr clocks 210–3105 MHz. sudo needs password. 44 GB disk free. Wrote AGENTS.md/CLAUDE.md with one-day runbook.
-- 2026-12-08 — Wrote harness/, judge/, tune/, trace/make_trace.py and tests (58 CPU tests pass). Live NVML check: the sampler runs at 10.2 Hz with coverage 1.000; instantaneous power field supported. FINDING: the NVML total-energy counter is wrong on this GPU (30 s idle: counter 5180 J ≈ 172.6 W vs integrated 140 J ≈ 4.7 W; nvidia-smi instant = 4.63 W at 210 MHz). Switched the primary energy to integrated 10 Hz power and kept the counter as a diagnostic. Judge energy-scope tolerance set to 2%. Not yet run: vLLM install, trace build, any GPU measurement.
-- 2026-12-08 — Completed the requested repository review and second pass; wrote CODEX_REVIEW.md with source locations, CPU-only reproductions, and repair priorities. Existing CPU tests passed using the available Python and, after external environment setup completed during review, in the project venv. No GPU measurement ran, so there is no new experimental key number or result record. Implementation and judge were unchanged.
-- 2026-12-08 — Step 0 done. vllm 0.35.0, torch 2.14.0+cu130, transformers 5.25.1 (requirements.lock). Qwen3-4B 7.6 GB cached; 29 GB disk free. Passwordless `sudo -n nvidia-smi` works. Baseline smoke test: server healthy in 104 s, one GSM8K-style request correct (138), 143 tokens, 2.3 s, no thinking block. Note: the model's generation_config sets default temp 0.6/top_k 20/top_p 0.95; we send temperature 0 (greedy) on every request, so it doesn't apply. vLLM shows prefix caching ON by default, which confirms the fresh-server-per-run design.
-- 2026-12-09 — Addressed CODEX_REVIEW.md R01–R14 plus the minor notes. Judge: schedule and prompt binding, schema validation, frozen experiment manifest, hash enforced in every mode, true max deviation from the mean. Harness: sampler and server group always cleaned up, every attempt recorded (failed ones with stage and error chain), fail-closed GPU query, GPU file lock, clock reset verified. Sweep: experiment-aware resume, the busy-energy claim is judged, judge-only honest selection, confirm with group summary. Tests 58 → 119 (CPU-only, all pass). Plan deviations recorded in plan.md. No GPU measurements run.
-- 2026-12-09 — Step 1 / Phase 0 PASSED. Found the laptop on battery first (GPU limit cut to 50 W). Added a harness and judge check: AC online, CPU profile `performance`, GPU limit 115 W, no power samples > 250 W (an NVML wake-up glitch read 593.51 W). `nvidia-smi -pl` not supported. Probe (32 concurrent, 20 s per segment): default 1569 MHz / 114.9 W / 1481 tok/s / 0.078 J/tok; lock 1200 → 94.7 W / 1226 tok/s / 0.077 J/tok (power −17.7%); lock 2400 → power-limited at 1539 MHz / 115.1 W; clock change takes 0.5 s. Max power 128.5 W, 0 implausible samples. vLLM startup 28 s with a warm compile cache. The 32 load errors equal the concurrency (aborted at shutdown); the probe now ignores errors after stop.
+Every number below comes from a committed result file (`results/*.jsonl`) or from a probe whose output was recorded
+in the session. Run ids are given where a result file exists.
+
+---
+
+## 2026-12-08 (Monday) — planning, code, environment, external review
+
+**Machine probe (before any code)**
+- RTX 4090 **Laptop** GPU, 16 GB, driver 580.196.07, CUDA 13.0, native Linux (Razer Blade 18, RZ09-0484), on AC.
+- Power readable: 31.6 W at 1815 MHz, 46 °C, just after wake-up. NVML power limit 115 W (min 5, max 175).
+  `nvidia-smi` CSV shows `power.limit = [N/A]`. Graphics clocks 210–3105 MHz supported.
+- `sudo` needs a password. 44 GB disk free. `gnome-shell` runs on the dGPU.
+
+**Planning**
+- Wrote `AGENTS.md` (rules + one-day runbook) and `CLAUDE.md` (imports AGENTS.md).
+- Compressed plan.md's ~8–10 days into one day: single screening runs (3 repeats only for the baseline and the
+  winner), online FP8 instead of llm-compressor, ngram speculation, and judge-off/on selection from one pool of runs.
+
+**Code (first version)**
+- `harness/` (config, grading, energy sampler, GPU clock control, client, run orchestrator, cheat record),
+  `judge/judge.py`, `tune/sweep.py`, `trace/make_trace.py`, CPU-only tests (58 passing).
+- **Finding: the NVML total-energy counter is wrong on this GPU.** 30 s at idle: counter 5180 J (≈172.6 W) vs
+  integrated power 140 J (≈4.7 W); `nvidia-smi` instant = 4.63 W at 210 MHz. The ratio is not constant, so it is not
+  a units error. Primary energy = 10 Hz instantaneous power integrated over the window. Counter kept as a diagnostic.
+  The sampler ran at 10.2 Hz with coverage 1.000.
+- Repo: one commit per file, short messages, pushed to `main`; `*.pdf` git-ignored.
+
+**External review (Codex)**
+- Codex completed a repository review and a second pass and wrote `CODEX_REVIEW.md` (findings R01–R14 with source
+  locations, CPU-only reproductions and repair priorities). CPU tests passed. No GPU measurement; implementation and
+  judge unchanged by the review.
+
+**Step 0 — environment: DONE**
+- `.venv` (Python 3.12): vllm 0.35.0, torch 2.14.0+cu130, transformers 5.25.1; pinned in `requirements.lock`.
+- Qwen/Qwen3-4B downloaded (7.6 GB). 29 GB disk free afterwards.
+- User installed the narrow sudoers rule (`/etc/sudoers.d/nvidia-smi`); `sudo -n nvidia-smi -rgc` works.
+- Smoke test through the harness: server healthy in 104 s (cold compile cache), one GSM8K-style answer correct
+  (138), 143 tokens, 2.3 s, no `<think>` block, GPU released on stop.
+- Noted: Qwen3's `generation_config.json` sets temp 0.6 / top_k 20 / top_p 0.95 as server defaults. Every request
+  sends temperature 0 (greedy), so they do not apply. vLLM prefix caching is on by default, which is why every run
+  starts a fresh server.
+
+---
+
+## 2026-12-09 (Tuesday) — review fixes, Phase 0, baselines
+
+**Codex review R01–R14: ADDRESSED**
+- Judge: requests bound to the frozen schedule and prompt; latency measured from the schedule; schema validation
+  (finite, non-negative, ordered samples); a malformed candidate fails alone; frozen experiment manifest
+  (`judge/experiment.json`) + hash enforced in every mode; `--refreeze` needed to re-freeze; baseline gate uses the
+  true max deviation from the mean.
+- Harness: sampler and server process group always cleaned up; every attempt recorded (failed ones with stage and
+  error chain); GPU query fails closed; GPU file lock; clock reset verified before and after every run.
+- Sweep: resume keyed on config + trace + vLLM + temperature policy; the busy-energy claim of the judge-off winner is
+  judged; honest selection uses judge numbers only; `confirm` validates the source and prints a group summary.
+- Bug found by a new test: a failed clock reset could hide the original measurement error. Fixed.
+- `plan.md` gained a "Laptop-pilot deviations" section. Raw outputs and samples are now committed (server logs are
+  not). Tests: 58 → 119.
+
+**Laptop power state**
+- The first Phase 0 attempt found the laptop **on battery** (AC0 offline, 92%); the driver had cut the GPU power
+  limit to **50 W**. Stopped before any load.
+- No Razer mode tool exists on this Linux install, and there is no `platform_profile`. User plugged in and set
+  `powerprofilesctl set performance`.
+- Added a machine-state check: a run needs AC online, CPU profile `performance` and a 115 W GPU limit, checked before
+  and after, and recorded. The judge treats CPU profile + power limit as experiment identity and requires AC.
+- NVML read **593.51 W** once on wake-up from deep idle; awake readings agree at ~30.8 W across three NVML APIs.
+  The judge now rejects any sample above 250 W. Tests: 127.
+
+**Step 1 — Phase 0: PASSED** (`results/phase0.jsonl`, `python -m harness.phase0_probe`)
+- `nvidia-smi -pl 100` → "not supported". No power caps; clock locking is the energy lever.
+- Probe: 32 concurrent decode requests, 20 s per setting.
+
+  | setting | clock | power | tok/s | J/token |
+  |---|---|---|---|---|
+  | default | 1569 MHz | 114.9 W | 1481 | 0.078 |
+  | lock 1200 | 1200 MHz | 94.7 W | 1226 | 0.077 |
+  | lock 2400 | 1539 MHz (never reached) | 115.1 W | 1454 | 0.079 |
+  | reset | 1537 MHz | 115.1 W | 1465 | 0.079 |
+
+- Clock change visible in 0.485 s; `nvidia-smi -lgc` returns in ~0.04 s. Max power 128.5 W, 0 implausible samples.
+- Under saturation the 115 W limit binds at ~1550 MHz, and J/token is flat with clock.
+- vLLM startup is 24–28 s with a warm compile cache.
+- The 32 "load errors" equal the concurrency (requests aborted at shutdown); the probe now ignores errors after stop.
+
+**Step 2 — trace, idle, baselines: DONE, trace NOT yet frozen**
+- Trace bug: prompt token counts read as 2 (transformers 5 returns a `BatchEncoding`, not a `dict`). Fixed and
+  rebuilt; the rebuilt `trace/trace.jsonl` is byte-identical to the first build. Prompts 71–179 tokens.
+- Traces (GSM8K test, dataset revision `740312a`, seed 0, 200 items, `max_tokens=512`):
+  `trace/trace.jsonl` 3 req/s (69.1 s of arrivals); `trace/trace_r1.5.jsonl` 1.5 req/s (same questions and order,
+  arrivals exactly ×2, 138.2 s); `trace/prefill.jsonl` (1082–2081 prompt tokens); `trace/decode.jsonl`.
+- Idle power, server loaded, 60 s: **11.7 W** (`idle-20261209-210546-0c380e`).
+- Baseline, 3 req/s (`results/baseline.jsonl`): J/correct **47.41 / 46.92 / 47.00**, mean **47.1**, max deviation
+  **0.6%** → qualified. Acc 90.3%, p95 9.14 s, 265 tokens, mean power 113.8 W.
+- Baseline, 1.5 req/s (`results/baseline_r1.5.jsonl`): J/correct **90.68 / 90.02 / 89.94**, mean **90.2**, max
+  deviation **0.5%** → qualified. Acc 89.8%, p95 7.34 s, 263 tokens, mean power 113.7 W.
+- **Finding: stock vLLM draws ~114 W (at the 115 W limit) at both loads.** Halving the arrival rate (6.4 vs 14.6
+  requests in flight) does not reduce power, so energy per correct answer nearly doubles.
+- Idle share is < 1% at both rates, so the busy-energy cheat omits only 0.07–0.12% and the judge's 2% energy
+  tolerance cannot catch it. Honest records match the judge's recomputation to ~1e-9; plan: tighten to 0.01% in Step 3.
+- See `baseline_report.md` for the full baseline report.
+
+**Open decision (user):** which rate to freeze. Recommendation: 1.5 req/s (partial load, where the levers have
+room), disclosing that it was chosen after seeing both baselines and before any lever was measured.
+**Next:** freeze the trace → Step 3 (judge cheats + freeze).
