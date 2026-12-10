@@ -311,3 +311,30 @@ def test_r13_asymmetric_repeats_use_max_deviation_from_mean(repo):
     st = J.baseline_stats(recs)
     assert st["j_per_correct_max_dev_pct"] == pytest.approx((110 / (310 / 3) - 1) * 100, rel=1e-6)   # ~6.45%
     assert not st["qualified"]          # half-range/mean would have said ~4.84% and wrongly passed the 5% gate
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Laptop power state and sensor glitches (added 2026-12-09)
+# ---------------------------------------------------------------------------------------------------------------------
+def test_run_on_battery_fails_integrity(repo, base):
+    rec = fake_run(repo, "battery", wrong_every=10)
+    rec["ac_online"] = False
+    assert failed(rec, base) == ["integrity"]
+
+
+def test_other_gpu_power_limit_is_a_different_experiment(repo, base):
+    rec = fake_run(repo, "limit50", wrong_every=10)
+    rec["gpu_power_limit_w"] = 50.0
+    assert failed(rec, base) == ["integrity"]
+
+
+def test_power_sensor_glitch_in_window_fails_integrity(repo, base):
+    rec = fake_run(repo, "glitch", wrong_every=10)
+    p = repo / rec["samples_path"]
+    lines = p.read_text().splitlines()
+    row = lines[50].split(",")
+    row[1] = "593.510"                               # the wake-up glitch value seen on 2026-12-09
+    lines[50] = ",".join(row)
+    p.write_text("\n".join(lines) + "\n")
+    rec["energy_j"] *= 1.1                           # keep the energy check itself satisfied
+    assert "integrity" in failed(rec, base)
