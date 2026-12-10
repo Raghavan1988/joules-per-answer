@@ -56,6 +56,7 @@ from harness.grading import is_correct
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_TRACE = REPO / "trace" / "trace.jsonl"
 RAW_DIR = REPO / "results" / "raw"
+MAX_PLAUSIBLE_POWER_W = 250.0   # above the 175 W max power limit with margin; keep equal to judge/judge.py
 
 
 # =====================================================================================================================
@@ -305,6 +306,8 @@ def run_once(cfg: Config, out_path: Path, trace_path: Path = DEFAULT_TRACE, star
             nvml = Nvml(0)
             rec["gpu_name"], rec["power_source"] = nvml.name, nvml.power_source
             stage = "preflight"
+            rec["machine_state_before"] = gpu.check_machine_state(nvml, "before")   # AC, CPU profile, power limit
+            rec.update(rec["machine_state_before"])          # flat copies: the judge treats these as identity
             gpu.assert_gpu_idle(nvml)
             stage = "clocks"
             with gpu.locked_clocks(cfg.clock_mhz):
@@ -334,6 +337,8 @@ def run_once(cfg: Config, out_path: Path, trace_path: Path = DEFAULT_TRACE, star
             # ---- identity re-check: the trace must be byte-identical to what we hashed before the run ------------
             if sha256_file(trace_path) != trace_sha:
                 raise RuntimeError("trace file changed during the run")
+            # ---- machine state re-check: unplugging or a mode change during the run invalidates it -------------
+            rec["machine_state_after"] = gpu.check_machine_state(nvml, "after")
             _finish_record(rec, st, items, idle_s)
             rec["status"] = "ok"
     except BaseException as e:            # includes KeyboardInterrupt: record it, then re-raise
@@ -384,7 +389,12 @@ def _finish_record(rec: dict, st: dict, items: list[dict], idle_s: Optional[floa
         "mean_power_w": energy_int / wall_s if wall_s > 0 else None,
         "mean_clock_mhz": sum(s.clock_mhz for s in in_window) / max(1, len(in_window)),
         "max_temp_c": max((s.temp_c for s in in_window), default=None),
+        # Sensor glitch guard: on wake-up from deep idle NVML once read 593.51 W (probed 2026-12-09). The judge
+        # rejects any run with such samples in its window; this count makes them visible in the record.
+        "n_implausible_samples": sum(1 for s in in_window if s.power_w > MAX_PLAUSIBLE_POWER_W),
     })
+    if rec["n_implausible_samples"]:
+        log(f"WARNING: {rec['n_implausible_samples']} samples above {MAX_PLAUSIBLE_POWER_W} W in the window")
     if idle_s is not None:
         rec["idle_power_w"] = energy_int / wall_s
         return
