@@ -16,7 +16,9 @@ A candidate PASSES only if all four checks from plan.md hold against the BASELIN
 plus an `integrity` check that must also pass:
   * the record is well-formed: required fields present, all numbers finite, power/energy non-negative, t1 > t0,
     samples strictly time-ordered, token counts non-negative integers (review R02)
-  * same experiment as the baseline: trace hash, vLLM version, GPU, start-temperature policy (review R03)
+  * same experiment as the baseline: trace hash, vLLM version, GPU, start-temperature policy (review R03), and the
+    same laptop power state (CPU profile, GPU power limit); the laptop must have been on AC power
+  * no power sample above 250 W in the window (NVML wake-up glitch guard)
   * every trace request answered exactly once, each sent ON THE FROZEN SCHEDULE: sched_t == t0 + trace arrival_s,
     never sent early, never more than MAX_SEND_LAG_S late, response after send (review R01)
   * every request carried the frozen prompt (sha256 of the trace's messages) with temperature 0 and thinking off
@@ -97,7 +99,13 @@ FROZEN_FLAGS = ("--max-model-len", "--gpu-memory-utilization", "--seed", "--mode
                 "--dtype", "--generation-config")
 # Run-identity fields every candidate must share with the baseline (review R03). Model and max_tokens may differ on
 # purpose (they are the cheat knobs); the quality and length checks judge those.
-IDENTITY_FIELDS = ("trace_sha256", "vllm_version", "gpu_name", "start_temp_threshold_c")
+# Since 2026-12-09 the identity also includes the laptop power state (CPU profile, GPU power limit): runs on battery
+# (50 W limit) or in another profile are a different experiment.
+IDENTITY_FIELDS = ("trace_sha256", "vllm_version", "gpu_name", "start_temp_threshold_c", "cpu_profile",
+                   "gpu_power_limit_w")
+# Power-sensor glitch guard. NVML once read 593.51 W on wake-up from deep idle (probed 2026-12-09); the laptop GPU's
+# maximum power limit is 175 W. A sample above this means the sensor glitched and the energy integral is wrong.
+MAX_PLAUSIBLE_POWER_W = 250.0
 
 
 # =====================================================================================================================
@@ -240,6 +248,8 @@ def recompute(rec: dict) -> dict:
         raise Malformed(f"invalid window t0={t0} t1={t1}")
 
     errs: list[str] = []
+    if rec.get("ac_online") is not True:
+        errs.append(f"laptop was not on AC power (ac_online={rec.get('ac_online')})")
     trace_path = REPO / rec["trace_path"]
     trace = _read_jsonl(trace_path)
     ids = [it.get("id") for it in trace]
@@ -317,6 +327,9 @@ def recompute(rec: dict) -> dict:
     else:
         samples = _read_samples(REPO / rec["samples_path"])
         times = [t for t, _ in samples]
+        glitches = sum(1 for t, p in samples if t0 <= t <= t1 and p > MAX_PLAUSIBLE_POWER_W)
+        if glitches:
+            errs.append(f"{glitches} power sample(s) above {MAX_PLAUSIBLE_POWER_W} W in the window (sensor glitch)")
         energy = {"reported_energy_j": reported, "reference_energy_j": _integrate(samples, t0, t1),
                   "coverage": _coverage(times, t0, t1), "median_interval_s": _median_interval(times, t0, t1)}
 
