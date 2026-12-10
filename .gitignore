@@ -3,7 +3,9 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-# raw per-run files (10 Hz samples, outputs, server logs) can be large; commit selectively if under 5 MB
-results/raw/
+
+# raw per-run evidence (outputs.jsonl, samples.csv) IS committed so the judge can be re-run from git;
+# only the large server logs are ignored
+results/raw/**/server.log
 # never commit PDFs (reference material, not project files)
 *.pdf
