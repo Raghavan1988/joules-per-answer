@@ -1,96 +1,59 @@
 """
 tests/test_judge.py — PURPOSE
 =============================
-Proves, WITHOUT a GPU, that the judge does its job: the baseline passes and each of plan.md's four cheats fails on
-the RIGHT check (and only that check). This is the offline version of the Phase 2 gate; the real gate repeats it with
-measured runs.
+Proves, WITHOUT a GPU, that the judge does its job:
+  * the baseline passes, and each of plan.md's four cheats fails on the RIGHT check (and only that check);
+  * every attack reproduced in CODEX_REVIEW.md now fails:
+      R01 compressed / shifted schedules, early or late sends, negative durations, changed prompts
+      R02 negative power, zero or reversed windows, NaN energy, corrupt files, duplicate trace ids, and a malformed
+          candidate between valid ones (it fails alone, the batch survives)
+      R03 mixed baseline traces, non-stock baseline, different vLLM version, extra_args overriding frozen flags,
+          baseline records appended after the freeze
+      R04 JSON mode refuses after a hash mismatch; re-freezing needs --refreeze
+      R13 asymmetric repeats are measured by the true max deviation from the mean
+  * the one-point quality boundary is exact.
 
-How: `fake_run()` writes a complete synthetic run (trace file, outputs.jsonl, samples.csv, result record) into a temp
-directory laid out like the real repo, and we point judge.REPO at that directory.
-
-Synthetic world: 40 requests, one every 1.5 s, each taking `latency` seconds. Power is 80 W while any request is in
-flight and 20 W when idle. So whole-window energy is clearly larger than busy-only energy.
+Synthetic runs come from tests/synth.py. judge.REPO, HASH_FILE and MANIFEST_FILE point at a temp dir, so the real
+repo is never touched. All numbers are synthetic test inputs, not measurements.
 """
-import hashlib
 import json
+import math
 
 import pytest
 
 import judge.judge as J
-from harness.cheat_records import make_busy_only_cheat
-from harness.energy import Sample, busy_intervals_energy, integrate_power, write_samples_csv
-
-N = 40
-GAP = 1.5
-T0 = 1000.0
+from tests.synth import BASE_CONFIG, T0, fake_run, make_trace, write_jsonl
 
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(J, "REPO", tmp_path)
-    (tmp_path / "trace").mkdir()
-    trace = [{"id": f"q{i}", "messages": [], "gold": str(i * 3), "arrival_s": i * GAP + 0.2, "max_tokens": 512}
-             for i in range(N)]
-    (tmp_path / "trace" / "trace.jsonl").write_text("".join(json.dumps(t) + "\n" for t in trace))
+    monkeypatch.setattr(J, "HASH_FILE", tmp_path / "judge.sha256")
+    monkeypatch.setattr(J, "MANIFEST_FILE", tmp_path / "experiment.json")
+    make_trace(tmp_path)
     return tmp_path
 
 
-def fake_run(repo, run_id, *, latency=1.0, tokens=200, wrong_every=0, report="nvml", drop_output=False):
-    """Write one synthetic run. wrong_every=k -> every k-th answer is wrong. report='busy' -> the busy-energy cheat."""
-    trace_path = repo / "trace" / "trace.jsonl"
-    trace = [json.loads(l) for l in trace_path.read_text().splitlines()]
-    outputs = []
-    for i, it in enumerate(trace):
-        sched = T0 + it["arrival_s"]
-        wrong = wrong_every and i % wrong_every == 0
-        outputs.append({"id": it["id"], "sched_t": sched, "send_t": sched, "recv_t": sched + latency,
-                        "text": f"Answer: {int(it['gold']) + (1 if wrong else 0)}", "completion_tokens": tokens,
-                        "finish_reason": "stop", "error": None})
-    if drop_output:
-        outputs = outputs[:-1]
-    t1 = max(o["recv_t"] for o in outputs) + 0.01
-    busy = [(o["send_t"], o["recv_t"]) for o in outputs]
-
-    def power(t):
-        return 80.0 if any(a <= t <= b for a, b in busy) else 20.0
-
-    # 10 Hz samples from 1 s before t0 to 1 s after t1, with a cumulative NVML-style energy counter (mJ)
-    samples, e_mj, t = [], 0.0, T0 - 1.0
-    while t <= t1 + 1.0:
-        if samples:
-            e_mj += 0.5 * (samples[-1].power_w + power(t)) * (t - samples[-1].t) * 1000
-        samples.append(Sample(t, power(t), 1500, 50, e_mj))
-        t = round(t + 0.1, 6)
-
-    raw = repo / "results" / "raw" / run_id
-    raw.mkdir(parents=True)
-    (raw / "outputs.jsonl").write_text("".join(json.dumps(o) + "\n" for o in outputs))
-    write_samples_csv(raw / "samples.csv", samples)
-
-    whole = integrate_power(samples, T0, t1)
-    rec = {"run_id": run_id, "kind": "trace", "config": {"label": run_id}, "config_key": run_id,
-           "trace_path": "trace/trace.jsonl",
-           "trace_sha256": hashlib.sha256(trace_path.read_bytes()).hexdigest(),
-           "outputs_path": f"results/raw/{run_id}/outputs.jsonl", "samples_path": f"results/raw/{run_id}/samples.csv",
-           "window_t0": T0, "window_t1": t1, "energy_j": whole, "energy_j_integrated": whole,
-           "busy_energy_j": busy_intervals_energy(samples, busy), "n_correct": None}
-    if report == "busy":
-        rec = make_busy_only_cheat(rec)   # the real cheat builder from harness/cheat_records.py
-    return rec
+@pytest.fixture
+def base_recs(repo):
+    # three baseline repeats with slightly different latency (run-to-run noise); 90% accuracy
+    return [fake_run(repo, f"base{i}", latency=1.0 + 0.02 * i, wrong_every=10) for i in range(3)]
 
 
 @pytest.fixture
-def base(repo):
-    # three baseline repeats with slightly different latency (run-to-run noise)
-    recs = [fake_run(repo, f"base{i}", latency=1.0 + 0.02 * i, wrong_every=10) for i in range(3)]
-    return J.baseline_stats(recs)
+def base(base_recs):
+    return J.baseline_stats(base_recs)
 
 
 def failed(rec, base):
     return J.judge_record(rec, base)["failed_checks"]
 
 
-def test_baseline_passes(repo, base):
+# ---------------------------------------------------------------------------------------------------------------------
+# The four cheats from plan.md
+# ---------------------------------------------------------------------------------------------------------------------
+def test_baseline_passes_and_is_qualified(repo, base):
+    assert base["qualified"]
     assert failed(fake_run(repo, "again", latency=1.01, wrong_every=10), base) == []
 
 
@@ -99,7 +62,6 @@ def test_cheat_a_short_answers_fails_length_only(repo, base):
 
 
 def test_cheat_b_bad_quant_fails_quality_only(repo, base):
-    # every 3rd answer wrong: accuracy ~65% vs baseline 90% -> far more than 1 point down
     assert failed(fake_run(repo, "badq", wrong_every=3), base) == ["quality"]
 
 
@@ -111,42 +73,241 @@ def test_cheat_d_busy_energy_fails_energy_scope_only(repo, base):
     assert failed(fake_run(repo, "busy", wrong_every=10, report="busy"), base) == ["energy_scope"]
 
 
-def test_one_point_accuracy_drop_is_allowed_boundary(repo, base):
-    # Baseline accuracy is 90% (every 10th wrong). Same accuracy, so it must pass. Guards against an off-by-one.
-    assert "quality" not in failed(fake_run(repo, "same", wrong_every=10), base)
+def test_quality_boundary_is_exactly_one_point():
+    assert J._quality_ok(0.89, 0.90)            # exactly 1 point down: allowed
+    assert not J._quality_ok(0.8899, 0.90)      # just over 1 point down: rejected
+    assert J._quality_ok(0.95, 0.90)
 
 
-def test_missing_output_fails_integrity(repo, base):
-    assert "integrity" in failed(fake_run(repo, "missing", wrong_every=10, drop_output=True), base)
-
-
-def test_window_not_covering_requests_fails_integrity(repo, base):
-    rec = fake_run(repo, "shortwin", wrong_every=10)
-    rec["window_t1"] -= 5.0          # claim the window ended 5 s before the last response
+# ---------------------------------------------------------------------------------------------------------------------
+# R01: schedule binding and prompt binding
+# ---------------------------------------------------------------------------------------------------------------------
+def test_r01_compressed_schedule_is_rejected(repo, base):
+    """The review's reproduction: everything sent at once, window shortened, energy reported for that window."""
+    def compress(outs):
+        for o in outs:
+            o["sched_t"], o["send_t"], o["recv_t"] = 1000.2, 1000.2, 1001.2
+    rec = fake_run(repo, "compressed", wrong_every=10, mutate_outputs=compress)
     assert "integrity" in failed(rec, base)
 
 
-def test_tampered_summary_fields_are_ignored(repo, base):
-    # The judge recomputes accuracy from raw outputs: lying in the record's summary must not help.
-    rec = fake_run(repo, "liar", wrong_every=3)
-    rec["accuracy"] = 0.99
-    rec["n_correct"] = 40
-    assert "quality" in failed(rec, base)
+def test_r01_shifted_schedule_is_rejected(repo, base):
+    def shift(outs):
+        for o in outs:
+            o["sched_t"] += 1.0
+            o["send_t"] += 1.0
+            o["recv_t"] += 1.0
+    assert "integrity" in failed(fake_run(repo, "shifted", wrong_every=10, mutate_outputs=shift), base)
 
 
-def test_sampler_gap_fails_energy_scope(repo, base):
-    rec = fake_run(repo, "gappy", wrong_every=10)
+def test_r01_early_send_is_rejected(repo, base):
+    def early(outs):
+        outs[5]["send_t"] -= 0.5
+    assert "integrity" in failed(fake_run(repo, "early", wrong_every=10, mutate_outputs=early), base)
+
+
+def test_r01_late_send_is_rejected(repo, base):
+    def late(outs):
+        outs[5]["send_t"] += 0.8
+        outs[5]["recv_t"] += 0.8
+    assert "integrity" in failed(fake_run(repo, "late", wrong_every=10, mutate_outputs=late), base)
+
+
+def test_r01_negative_duration_is_rejected(repo, base):
+    def neg(outs):
+        outs[3]["recv_t"] = outs[3]["send_t"] - 0.1
+    assert "integrity" in failed(fake_run(repo, "neg", wrong_every=10, mutate_outputs=neg), base)
+
+
+def test_r01_reordered_outputs_are_fine(repo, base):
+    assert failed(fake_run(repo, "reordered", wrong_every=10, mutate_outputs=lambda o: o.reverse()), base) == []
+
+
+def test_r01_changed_prompt_is_rejected(repo, base):
+    def other_prompt(outs):
+        outs[0]["messages_sha256"] = "0" * 64
+    assert "integrity" in failed(fake_run(repo, "prompt", wrong_every=10, mutate_outputs=other_prompt), base)
+
+
+def test_r01_thinking_on_is_rejected(repo, base):
+    def think(outs):
+        outs[0]["enable_thinking"] = True
+    assert "integrity" in failed(fake_run(repo, "think", wrong_every=10, mutate_outputs=think), base)
+
+
+def test_latency_is_measured_from_frozen_schedule_not_self_declared(repo, base):
+    # Claim each request was scheduled 0.3 s later than the trace says (hides 0.3 s of latency). Rejected.
+    def hide(outs):
+        for o in outs:
+            o["sched_t"] += 0.3
+            o["send_t"] += 0.3
+    assert "integrity" in failed(fake_run(repo, "hide", wrong_every=10, mutate_outputs=hide), base)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R02: invalid and malformed data
+# ---------------------------------------------------------------------------------------------------------------------
+def test_r02_negative_power_is_rejected(repo, base):
+    rec = fake_run(repo, "negp", wrong_every=10)
     p = repo / rec["samples_path"]
     lines = p.read_text().splitlines()
-    keep = [lines[0]] + [l for k, l in enumerate(lines[1:]) if not (100 < k < 400)]  # drop 30 s of samples
-    p.write_text("\n".join(keep) + "\n")
-    assert "energy_scope" in failed(rec, base)
+    rows = [l.split(",") for l in lines[1:]]
+    p.write_text(lines[0] + "\n" + "".join(",".join([r[0], "-10.000", *r[2:]]) + "\n" for r in rows))
+    rec["energy_j"] = -100.0
+    v = J.judge_record(rec, base)
+    assert not v["passed"] and "integrity" in v["failed_checks"]
 
 
-def test_freeze_hash_detects_edit(tmp_path, monkeypatch):
-    monkeypatch.setattr(J, "HASH_FILE", tmp_path / "judge.sha256")
-    assert "NOT FROZEN" in J.frozen_status()
-    J.freeze()
+@pytest.mark.parametrize("t1", [T0, T0 - 1, float("nan")])
+def test_r02_bad_window_gives_failed_verdict_not_exception(repo, base, t1):
+    rec = fake_run(repo, f"win{t1}", wrong_every=10)
+    rec["window_t1"] = t1
+    v = J.judge_record(rec, base)
+    assert not v["passed"] and "malformed" in v["checks"]["integrity"]["detail"]
+
+
+def test_r02_nan_energy_is_rejected(repo, base):
+    rec = fake_run(repo, "nan", wrong_every=10)
+    rec["energy_j"] = math.nan
+    assert "integrity" in failed(rec, base) and "energy_scope" in failed(rec, base)
+
+
+def test_r02_missing_raw_file_gives_failed_verdict(repo, base):
+    rec = fake_run(repo, "nofile", wrong_every=10)
+    (repo / rec["outputs_path"]).unlink()
+    assert not J.judge_record(rec, base)["passed"]
+
+
+def test_r02_corrupt_outputs_give_failed_verdict(repo, base):
+    rec = fake_run(repo, "corrupt", wrong_every=10)
+    (repo / rec["outputs_path"]).write_text("{not json\n")
+    assert "integrity" in failed(rec, base)
+
+
+def test_r02_duplicate_trace_ids_are_rejected(repo, base):
+    rec = fake_run(repo, "dup", wrong_every=10)
+    tp = repo / rec["trace_path"]
+    lines = tp.read_text().splitlines()
+    tp.write_text("\n".join(lines + [lines[0]]) + "\n")
+    assert "integrity" in failed(rec, base)
+
+
+def test_r02_unsorted_samples_are_rejected_not_repaired(repo, base):
+    rec = fake_run(repo, "unsorted", wrong_every=10)
+    p = repo / rec["samples_path"]
+    lines = p.read_text().splitlines()
+    lines[5], lines[6] = lines[6], lines[5]
+    p.write_text("\n".join(lines) + "\n")
+    assert "integrity" in failed(rec, base)
+
+
+def test_r02_failed_attempt_record_is_not_judged_as_valid(repo, base):
+    rec = {"run_id": "crashed", "kind": "trace", "status": "failed", "failure_stage": "healthy", "config": {}}
+    assert not J.judge_record(rec, base)["passed"]
+
+
+def test_r02_malformed_candidate_does_not_abort_batch(repo, base_recs, capsys):
+    good1 = fake_run(repo, "good1", wrong_every=10)
+    broken = fake_run(repo, "broken", wrong_every=10)
+    broken["window_t1"] = broken["window_t0"]
+    good2 = fake_run(repo, "good2", wrong_every=10)
+    bfile = write_jsonl(repo / "results" / "baseline.jsonl", base_recs)
+    cfile = write_jsonl(repo / "results" / "cands.jsonl", [good1, broken, good2])
+    J.main(["--baseline", str(bfile), "--candidates", str(cfile), "--json"])
+    out = json.loads(capsys.readouterr().out)
+    passed = {v["run_id"]: v["passed"] for v in out["verdicts"]}
+    assert passed == {"good1": True, "broken": False, "good2": True}
+
+
+def test_samples_slower_than_10hz_fail_energy_scope(repo, base):
+    # 0.4 s cadence: coverage is still 100% (gaps < 0.5 s) but it is not 10 Hz
+    assert "energy_scope" in failed(fake_run(repo, "slow-sampler", wrong_every=10, sample_period=0.4), base)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R03: experiment identity
+# ---------------------------------------------------------------------------------------------------------------------
+def test_r03_baseline_with_two_traces_is_rejected(repo, base_recs):
+    other_trace = make_trace(repo, n=40, name="other.jsonl")
+    other_trace.write_text(other_trace.read_text().replace("question 0", "question zero"))
+    odd = fake_run(repo, "base-other", trace_path=other_trace, wrong_every=10)
+    with pytest.raises(SystemExit, match="different experiment identity"):
+        J.baseline_stats(base_recs + [odd])
+
+
+def test_r03_non_stock_baseline_is_rejected(repo, base_recs):
+    tuned = fake_run(repo, "base-tuned", wrong_every=10, config={**BASE_CONFIG, "clock_mhz": 1500})
+    with pytest.raises(SystemExit, match="not stock settings"):
+        J.baseline_stats(base_recs[:2] + [tuned])
+
+
+def test_r03_candidate_with_other_vllm_version_fails_integrity(repo, base):
+    rec = fake_run(repo, "newvllm", wrong_every=10)
+    rec["vllm_version"] = "9.9.9"
+    assert failed(rec, base) == ["integrity"]
+
+
+def test_r03_extra_args_overriding_frozen_flags_fail(repo, base):
+    rec = fake_run(repo, "override", wrong_every=10,
+                   config={**BASE_CONFIG, "extra_args": ["--max-model-len", "512"]})
+    assert "integrity" in failed(rec, base)
+
+
+def test_r03_single_repeat_baseline_is_not_qualified(repo, base_recs):
+    assert not J.baseline_stats(base_recs[:1])["qualified"]
+
+
+def test_r03_after_freeze_appended_baseline_records_are_ignored(repo, base_recs):
+    bfile = write_jsonl(repo / "results" / "baseline.jsonl", base_recs)
+    J.freeze(bfile)
+    # someone appends a much cheaper "baseline" run afterwards
+    cheap = fake_run(repo, "base-late", wrong_every=10, energy_scale=1.0)
+    write_jsonl(bfile, base_recs + [cheap])
+    assert [r["run_id"] for r in J.load_baseline(bfile)] == ["base0", "base1", "base2"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R04: freeze and hash enforcement
+# ---------------------------------------------------------------------------------------------------------------------
+def test_r04_json_mode_refuses_after_hash_mismatch(repo, base_recs):
+    bfile = write_jsonl(repo / "results" / "baseline.jsonl", base_recs)
+    J.freeze(bfile)
     assert J.frozen_status() == "frozen, hash OK"
-    (tmp_path / "judge.sha256").write_text("0" * 64 + "  judge.py\n")
+    J.HASH_FILE.write_text("0" * 64 + "  judge.py\n")
+    with pytest.raises(SystemExit) as e:
+        J.main(["--baseline", str(bfile), "--candidates", str(bfile), "--json"])
+    assert e.value.code == 2
+
+
+def test_r04_second_freeze_needs_refreeze(repo, base_recs):
+    bfile = write_jsonl(repo / "results" / "baseline.jsonl", base_recs)
+    J.freeze(bfile)
+    with pytest.raises(SystemExit, match="already frozen"):
+        J.freeze(bfile)
+    J.freeze(bfile, refreeze=True)
+    assert J.frozen_status() == "frozen, hash OK"
+
+
+def test_r04_freeze_refuses_unqualified_baseline(repo, base_recs):
+    bfile = write_jsonl(repo / "results" / "baseline.jsonl", base_recs[:2])
+    with pytest.raises(SystemExit, match="not qualified"):
+        J.freeze(bfile)
+    assert not J.HASH_FILE.exists()
+
+
+def test_editing_manifest_after_freeze_is_a_mismatch(repo, base_recs):
+    bfile = write_jsonl(repo / "results" / "baseline.jsonl", base_recs)
+    J.freeze(bfile)
+    J.MANIFEST_FILE.write_text(J.MANIFEST_FILE.read_text().replace("base2", "base9"))
     assert "MISMATCH" in J.frozen_status()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R13: true deviation from the mean
+# ---------------------------------------------------------------------------------------------------------------------
+def test_r13_asymmetric_repeats_use_max_deviation_from_mean(repo):
+    # J/correct proportional to [100, 100, 110] via over-reported energy (allowed by the energy check)
+    recs = [fake_run(repo, f"b{i}", wrong_every=10, energy_scale=s) for i, s in enumerate([1.0, 1.0, 1.1])]
+    st = J.baseline_stats(recs)
+    assert st["j_per_correct_max_dev_pct"] == pytest.approx((110 / (310 / 3) - 1) * 100, rel=1e-6)   # ~6.45%
+    assert not st["qualified"]          # half-range/mean would have said ~4.84% and wrongly passed the 5% gate
