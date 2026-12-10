@@ -26,7 +26,8 @@ from harness.energy import Sample, busy_intervals_energy, integrate_power, write
 N = 40
 GAP = 1.5
 T0 = 1000.0
-IDENTITY = {"vllm_version": "0.35.0", "gpu_name": "TEST GPU", "start_temp_threshold_c": 50.0}
+IDENTITY = {"vllm_version": "0.35.0", "gpu_name": "TEST GPU", "start_temp_threshold_c": 50.0,
+            "cpu_profile": "performance", "gpu_power_limit_w": 115.0, "ac_online": True}
 BASE_CONFIG = {"clock_mhz": None, "max_num_seqs": None, "quant": None, "kv_dtype": None, "spec": None,
                "spec_tokens": 4, "max_tokens": None, "model": "Qwen/Qwen3-4B", "extra_args": [], "label": "baseline"}
 
