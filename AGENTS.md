@@ -180,12 +180,16 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 - [x] Smoke test passed via harness code: healthy in 104 s, correct answer, no `<think>`, GPU freed on stop.
 
 ### Step 1 — Phase 0: can this laptop do it? (45 min)
-- [ ] `nvidia-smi -q -d POWER` → record it. Run `sudo nvidia-smi -pl 100` → record "not supported" or success.
+- [x] `nvidia-smi -q -d POWER` recorded. `sudo nvidia-smi -pl 100` → **"not supported"** (no power caps; clocks are lever 1).
+      On battery the driver cuts the GPU limit to 50 W, so the harness now refuses unless AC is online, the CPU profile is
+      `performance` and the GPU limit is 115 W. NVML can read 593.51 W once on wake-up; the judge rejects samples > 250 W.
 - [x] NVML energy counter checked 2026-12-08: **wrong on this GPU** (it reads ~170 W while the GPU draws 4.6 W).
       Integrated 10 Hz power is primary. The sampler is verified at 10.2 Hz with coverage 1.000 and 0 errors.
-- [ ] Under load (vLLM serving a burst of requests), lock `-lgc 1200,1200`, then `-lgc 2400,2400`, then `-rgc`.
-      Use 10 Hz sampling to log the delay before `clocks.gr` changes and the power difference.
-- **Gate:** power is readable **and** a clock lock changes power under load. If not, follow the table in `plan.md` Phase 0.
+- [x] `python -m harness.phase0_probe` (32 concurrent decode requests): default 1569 MHz/114.9 W, lock 1200 → 94.7 W
+      (−17.7%), lock 2400 → 1539 MHz/115.1 W (power-limited, never reached). Clock change visible in 0.5 s. J/token
+      ~flat at saturation (0.077–0.079). Evidence: `results/phase0.jsonl`.
+- **Gate: PASSED 2026-12-09.** Power is readable and a clock lock changes power under load. Under saturation the 115 W
+  limit binds at ~1550 MHz, so clocks above that only matter at partial load.
 
 ### Step 2 — Phase 1: trace, harness, baseline (2.5 h)
 - [x] Code written: `trace/make_trace.py`, `harness/*` and tests (CPU tests pass).
