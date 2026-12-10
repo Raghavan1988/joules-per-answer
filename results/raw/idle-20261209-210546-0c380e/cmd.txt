@@ -1,0 +1,1 @@
+/home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model
