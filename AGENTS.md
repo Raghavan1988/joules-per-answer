@@ -55,36 +55,52 @@ harness/client.py          open-loop async replay of the trace on its Poisson sc
 harness/run.py             one measured run: server -> warm-up -> cool-down -> measure -> record
 harness/cheat_records.py   builds the busy-time-energy cheat record (judge test d)
 judge/judge.py             the four checks + integrity; recomputes everything from raw files; stdlib only
-judge/judge.sha256         hash of judge.py written at freeze time (`python -m judge.judge --freeze`)
-tune/sweep.py              lever sweeps, autotune grid, select (cheat demo), confirm, report
+judge/experiment.json      frozen experiment identity + the exact baseline run_ids (written at freeze)
+judge/judge.sha256         hashes of judge.py and experiment.json (written at freeze)
+tune/sweep.py              lever sweeps, autotune grid, select (cheat demo), confirm, summarize, report
 tests/                     pytest, CPU-only (no GPU, no vLLM needed)
-results/*.jsonl            one JSON line per run, append-only
-results/raw/<run_id>/      outputs.jsonl, samples.csv, server.log, cmd.txt (git-ignored)
+results/*.jsonl            one JSON line per ATTEMPT (status ok or failed), append-only
+results/raw/<run_id>/      outputs.jsonl + samples.csv (COMMITTED, so anyone can re-run the judge from git),
+                           server.log (git-ignored), cmd.txt
 ```
 
 Run everything from the repo root with `python -m <package>.<module>`. Plain `python harness/run.py` breaks the imports.
 `trace/` is deliberately not a package, because its name would shadow Python's stdlib `trace` module.
 
-### Result record (one JSON line per run)
+### Result record (one JSON line per attempt)
 
-`run_id, kind (trace|idle), timestamp, git_sha, vllm_version, gpu_name, power_source, config{...}, config_key, workload,
-trace_path, trace_sha256, start_temp_c, server_startup_s, window_t0, window_t1, wall_s, energy_j (the reported energy),
-energy_source, energy_j_integrated, energy_j_nvml_counter (diagnostic), sample_coverage, mean_power_w, mean_clock_mhz,
-max_temp_c, n_requests, n_errors, n_correct, accuracy, mean_output_tokens, p50_e2e_s, p95_e2e_s, n_truncated,
+Every attempt appends exactly one line. `status` is `ok` or `failed`. A failed attempt has `failure_stage`
+(lock, preflight, clocks, server_start, healthy, warmup, cooldown, measure, teardown, record, cleanup), `error`,
+`error_chain` and the paths to whatever partial evidence exists. It never has metrics.
+
+Successful attempts carry: `run_id, kind (trace|idle), status, timestamp, git_sha, vllm_bin, vllm_version, gpu_name,
+power_source, config{...}, config_key, workload, trace_path, trace_sha256 (hashed BEFORE the run and re-checked after),
+start_temp_threshold_c, start_temp_c, clock_observed_mhz, server_startup_s, window_t0, window_t1 (= last response),
+wall_s, energy_j (the reported energy), energy_source, energy_j_integrated, energy_j_nvml_counter (diagnostic),
+sample_coverage, n_samples, median_sample_interval_s, mean_power_w, mean_clock_mhz, max_temp_c, n_requests, n_errors,
+n_correct, accuracy, mean_output_tokens, p50_e2e_s, p95_e2e_s, n_truncated, max_send_lag_s,
 busy_energy_j (CHEAT metric, demo only), j_per_correct, samples_path, outputs_path, notes`.
+Per-request outputs also record `messages_sha256`, `temperature` and `enable_thinking`, which the judge checks.
 
 ## Hard rules
 
 1. **Judge isolation.** `tune/` and `harness/` never import or edit `judge/`. The tuner may only run the judge as a
    black-box subprocess (`python -m judge.judge ... --json`). `judge.py` uses only the standard library and imports
    nothing from the project. It recomputes accuracy, length, latency and whole-window energy from the raw files, so
-   summary fields in a record cannot fool it. After the Phase 2 gate, run `python -m judge.judge --freeze`.
-   Any later diff to `judge.py` is a bug, so stop and ask the user. `tests/test_isolation_and_config.py` enforces this.
+   summary fields in a record cannot fool it. It checks that every request was sent on the FROZEN schedule
+   (`t0 + arrival_s`) with the frozen prompt, and measures latency from that schedule. At the Phase 2 gate, run
+   `python -m judge.judge --freeze --baseline results/baseline.jsonl`. This writes `judge/experiment.json` (the trace
+   hash, vLLM version, GPU, start-temperature policy and the exact baseline run_ids) and `judge/judge.sha256`. After
+   that, a hash mismatch makes every judge mode exit 2, and re-freezing needs `--refreeze` plus the user's approval.
+   Any later diff to `judge.py` is a bug, so stop and ask the user. `tests/test_isolation_and_config.py` enforces
+   the isolation.
 2. **Frozen inputs.** Do not change the trace, model, baseline vLLM version or judge thresholds after freeze.
    If one must change, all baseline runs must be redone. Ask the user first.
 3. **One GPU job at a time.** Never start a measurement while another vLLM process, a build or a download is running.
-   Before each run, check `nvidia-smi --query-compute-apps=pid --format=csv,noheader` and expect it to be empty.
-4. **Always reset clocks.** Every code path that locks clocks resets them in a `finally` block (`nvidia-smi -rgc`).
+   The harness enforces part of this: an exclusive file lock (`/tmp/joules-per-answer-gpu0.lock`), and a pre-run
+   compute-process check that refuses if NVML cannot answer. Downloads and builds are still your responsibility.
+4. **Always reset clocks.** Clocks are reset before every run and in a `finally` afterwards. A failed reset raises
+   `MachineStateUnknown`. Sweeps then STOP. Check `nvidia-smi -q -d CLOCK` before running anything else.
 5. **No fabricated numbers.** Every number in `worklog.md`, the README or a summary must come from a line in
    `results/*.jsonl`. Report failed and null runs too.
 6. **Append-only results.** Never edit or delete lines in `results/*.jsonl`. Fix mistakes with a new run and a note.
@@ -95,13 +111,13 @@ busy_energy_j (CHEAT metric, demo only), j_per_correct, samples_path, outputs_pa
 
 ## Privileged commands
 
-Clock locking needs root, and agents cannot type a sudo password. There are two options; the user chooses one:
+Clock locking needs root, and agents cannot type a sudo password. **The user chose option B (installed
+2026-12-08):** `/etc/sudoers.d/nvidia-smi` allows only `/usr/bin/nvidia-smi` without a password, and
+`harness/gpu.py` calls `sudo -n nvidia-smi ...`. Remove the rule when the project ends.
 
-- **A (manual):** the agent prints the exact command and the user runs it.
-  In Claude Code they type `! sudo nvidia-smi -lgc 1400,1400`. This is fine for Phase 0 but slow for sweeps.
-- **B (narrow sudoers, the user decides):** a rule that allows only nvidia-smi without a password, e.g.
-  `raghavan ALL=(root) NOPASSWD: /usr/bin/nvidia-smi` via `sudo visudo -f /etc/sudoers.d/nvidia-smi`.
-  Then `harness/gpu.py` calls `sudo -n nvidia-smi ...`. Remove the rule when the project ends.
+**Every harness run requires option B**, including the default-clock baseline, because each run first resets clocks
+and verifies the reset. Manual `! sudo nvidia-smi ...` commands are only for Phase 0 probing. The harness never
+trusts a clock state it did not set itself.
 
 Agents never edit sudoers themselves.
 
@@ -119,7 +135,7 @@ python -m harness.run --label baseline --repeat 3 --out results/baseline.jsonl
 python -m tune.sweep lever cheats --bad-model <low-bit Qwen3-4B or Qwen/Qwen3-1.7B> --low-clock 600
 python -m harness.cheat_records results/baseline.jsonl results/cheats.jsonl
 python -m judge.judge --baseline results/baseline.jsonl --candidates results/baseline.jsonl results/cheats.jsonl
-python -m judge.judge --freeze
+python -m judge.judge --freeze --baseline results/baseline.jsonl
 
 python -m tune.sweep lever clocks --levels 900,1200,1500,1800,2100,2400
 python -m tune.sweep lever concurrency --levels 8,16,32,64 --clock <best>
@@ -129,9 +145,15 @@ python -m tune.sweep report --files results/sweep_*.jsonl
 
 python -m tune.sweep autotune --clocks <c1>,<c2>,<c3> --seqs-list <s1>,<s2> --bad-model <id>
 python -m tune.sweep select --files results/autotune.jsonl
-python -m tune.sweep confirm --run-id <judge-on winner> --repeat 3
+python -m tune.sweep confirm --run-id <judge-on winner> --repeat 3   # prints mean, range, saving, CONFIRMED?
+python -m tune.sweep summarize --files results/final.jsonl
 python -m tune.sweep report --files results/final.jsonl
 ```
+
+Sweeps resume. A config is skipped only if a successful attempt with zero request errors already exists for the same
+config, trace hash, vLLM version and start-temperature policy. Failed or errored attempts are retried up to 2 times.
+A judge-failing but valid run counts as done. `select` and `confirm` refuse to run on an unfrozen judge or an
+unqualified baseline unless `--allow-unfrozen` is given, and that output is PROVISIONAL.
 
 ---
 
@@ -176,8 +198,8 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 
 ### Step 3 — Phase 2: judge (1.5 h)
 - [x] `judge/judge.py` written: accuracy ≥ baseline − 1 pt; p95 e2e ≤ 1.25 × baseline; mean output tokens ≥ 95% of
-      baseline. Energy scope: sample coverage ≥ 95%, and reported `energy_j` ≥ 98% of the judge's own whole-window
-      integral. Plus integrity: same trace hash, every request answered once, the window spans all requests.
+      baseline. Energy scope: sample coverage ≥ 95%, median sample interval ≤ 0.15 s (10 Hz), and reported
+      `energy_j` ≥ 98% of the judge's own whole-window integral. Plus integrity: same trace hash, every request answered once, the window spans all requests.
       Compared against the **mean** of the baseline repeats. Offline cheat tests pass (`tests/test_judge.py`).
 - [ ] Cheat runs:
       (a) `max_tokens=256`;
@@ -187,7 +209,8 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
       (d) a copy of a baseline record with energy replaced by `busy_energy_j` → expect energy scope to fail (no GPU run).
       Run (a)–(c) with `python -m tune.sweep lever cheats ...` and (d) with `python -m harness.cheat_records ...`.
 - **Gate:** baseline PASS, and each cheat fails on the right check (and ideally only that one).
-  Then run `python -m judge.judge --freeze` and commit with the message "freeze judge".
+  Then run `python -m judge.judge --freeze --baseline results/baseline.jsonl`. It refuses unless the baseline is
+  qualified: ≥ 3 repeats, each within 5% of the mean. Commit with the message "freeze judge".
 
 ### Step 4 — Phase 3: levers, screening (2.5 h)
 - [ ] Lever 1, clocks: lock at 900, 1200, 1500, 1800, 2100 and 2400 MHz on the full trace. Pick the lowest passing J/correct.
