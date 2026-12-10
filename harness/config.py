@@ -139,5 +139,15 @@ def vllm_command(cfg: Config, port: int = DEFAULT_PORT, vllm_bin: str = "vllm") 
         # Verify against `vllm serve --help` for the PINNED version (runbook Step 4, lever 4).
         spec_cfg = {"method": "ngram", "num_speculative_tokens": cfg.spec_tokens, "prompt_lookup_max": 4}
         cmd += ["--speculative-config", json.dumps(spec_cfg)]
+    # extra_args policy (review note): extra flags may ADD settings but never override the frozen setup.
+    # The judge independently rejects records whose extra_args contain these flags.
+    overriding = [a for a in cfg.extra_args if str(a).split("=")[0] in FROZEN_FLAGS]
+    if overriding:
+        raise ValueError(f"extra_args may not override frozen flags: {overriding}")
     cmd += list(cfg.extra_args)
     return cmd
+
+
+# Flags that define the frozen experiment. Keep in sync with judge/judge.py FROZEN_FLAGS (a test checks this).
+FROZEN_FLAGS = ("--max-model-len", "--gpu-memory-utilization", "--seed", "--model", "--served-model-name",
+                "--dtype", "--generation-config")
