@@ -339,8 +339,13 @@ def run_once(cfg: Config, out_path: Path, trace_path: Path = DEFAULT_TRACE, star
     except BaseException as e:            # includes KeyboardInterrupt: record it, then re-raise
         rec["failure_stage"] = "cleanup" if isinstance(e, gpu.MachineStateUnknown) else stage
         rec["error"] = f"{type(e).__name__}: {e}"[:2000]
-        if e.__context__ is not None:     # e.g. a cleanup failure raised while handling a measurement failure
-            rec["error_context"] = f"{type(e.__context__).__name__}: {e.__context__}"[:2000]
+        # Keep the whole chain: e.g. a cleanup failure raised while handling a measurement failure.
+        chain, cur = [], e.__cause__ or e.__context__
+        while cur is not None and len(chain) < 5:
+            chain.append(f"{type(cur).__name__}: {cur}"[:1000])
+            cur = cur.__cause__ or cur.__context__
+        if chain:
+            rec["error_chain"] = chain
         rec["traceback"] = traceback.format_exc()[-4000:]
         # Keep whatever partial evidence exists, but invent no metrics for a failed attempt.
         rec["n_samples_partial"] = len(st.get("samples", []))
