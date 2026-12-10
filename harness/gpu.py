@@ -95,17 +95,25 @@ def locked_clocks(mhz: Optional[int]) -> Iterator[None]:
         reset_clocks()                       # establish a known state, even for "default clocks" runs
     except PrivilegeError as e:
         raise MachineStateUnknown(f"could not reset clocks before the run: {e}") from e
+    body_error: Optional[BaseException] = None
     try:
         if mhz is not None:
             lock_clocks(mhz)
             # Clock changes take a moment to show up in clocks.gr. Phase 0 measures that delay; 2 s is a safe default.
             time.sleep(2.0)
         yield
+    except BaseException as e:
+        body_error = e
+        raise
     finally:
         try:
             reset_clocks()
         except PrivilegeError as e:
-            raise MachineStateUnknown(f"clock reset after the run FAILED; GPU may still be locked: {e}") from e
+            msg = f"clock reset after the run FAILED; GPU may still be locked: {e}"
+            if body_error is not None:
+                msg += f" (while handling {type(body_error).__name__}: {body_error})"
+            # The ORIGINAL failure (if any) becomes the explicit cause, so it is never lost behind the reset error.
+            raise MachineStateUnknown(msg) from (body_error or e)
 
 
 def assert_gpu_idle(nvml, timeout_s: float = 60.0) -> None:
