@@ -153,3 +153,15 @@ One small Triton kernel on the decode path, autotuned with measured energy as th
 - The trace, model, baseline version and judge do not change after they are frozen.
 - Every session ends with a line in `worklog.md`.
 - If a lever shows nothing after one session, record the null result and move on.
+
+## Laptop-pilot deviations (recorded 2026-12-09)
+
+These are the agreed differences between this plan and the one-day laptop runbook in AGENTS.md. Each one is a
+deliberate change, not drift. Results produced under them must name them in the README limits.
+
+| Plan says | Laptop pilot does | Why |
+|---|---|---|
+| Energy: NVML total-energy counter, integrate `power.draw` at 10 Hz only if the counter is unavailable | Integrated 10 Hz instantaneous power is primary. The counter is recorded as a diagnostic only | Probed 2026-12-08: the counter is wrong on this RTX 4090 Laptop GPU (~172 W reported while the GPU drew ~4.7 W; ratio not constant). Re-check it on the H100 in Phase 6 |
+| 3 repeats per run, mean and range | 3 repeats for the baseline and the final confirmed config. Single screening runs for lever sweeps and the autotune grid, marked `screen` | Fits the pilot into one day. A screening result is never reported as an improvement until `confirm` shows 3 passing repeats below the baseline range |
+| FP8 weights via llm-compressor | vLLM online dynamic FP8 (`--quantization fp8`), then FP8 KV cache | Saves time and disk on the laptop. An llm-compressor checkpoint is a follow-up if FP8 shows a win |
+| Prefill-only and decode-only clock experiments | Optional, run if time allows (`tune.sweep lever phase`) | Time. If skipped, the README says so |
