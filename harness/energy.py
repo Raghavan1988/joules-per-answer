@@ -142,6 +142,10 @@ def busy_intervals_energy(samples: list[Sample], intervals: Iterable[tuple[float
 # =====================================================================================================================
 # NVML access (needs a GPU + nvidia-ml-py; imported lazily)
 # =====================================================================================================================
+class GpuQueryError(RuntimeError):
+    """An NVML query that a safety check depends on failed. Never treat this as 'nothing to report'."""
+
+
 class Nvml:
     """
     Thin wrapper around the NVML calls we need, for GPU index 0.
@@ -194,11 +198,16 @@ class Nvml:
             return None
 
     def compute_pids(self) -> list[int]:
-        """PIDs of processes doing compute on the GPU (graphics-only processes like gnome-shell are not listed)."""
+        """
+        PIDs of processes doing compute on the GPU (graphics-only processes like gnome-shell are not listed).
+
+        FAILS CLOSED (review R07): if NVML cannot answer, this raises GpuQueryError instead of returning [], because an
+        empty list would be read as "GPU is idle" and silently disable the pre-run isolation check.
+        """
         try:
             return [p.pid for p in self.nv.nvmlDeviceGetComputeRunningProcesses(self.handle)]
-        except Exception:
-            return []
+        except Exception as e:
+            raise GpuQueryError(f"could not list GPU compute processes: {type(e).__name__}: {e}") from e
 
     def sample(self) -> Sample:
         return Sample(time.monotonic(), self.power_w(), self.clock_mhz(), self.temp_c(), self.energy_mj())
@@ -237,6 +246,13 @@ class Sampler(threading.Thread):
                 self._stop_evt.wait(delay)
 
     def stop(self) -> list[Sample]:
+        """
+        Stop sampling and return the samples. Safe to call more than once. Raises RuntimeError if the thread is
+        still alive after 5 s (review R05: a stop that did not stop must not be treated as a completed shutdown).
+        """
         self._stop_evt.set()
-        self.join(timeout=5)
+        if self.is_alive():
+            self.join(timeout=5)
+        if self.is_alive():
+            raise RuntimeError("sampler thread did not stop within 5 s")
         return self.samples
