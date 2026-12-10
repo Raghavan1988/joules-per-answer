@@ -1,0 +1,15 @@
+{
+  "workload": "gsm8k",
+  "n": 200,
+  "rate_req_per_s": 3.0,
+  "seed": 0,
+  "max_tokens": 512,
+  "dataset": "openai/gsm8k main test",
+  "dataset_revision": "740312add88f781978c0658806c59bc2815b9866",
+  "tokenizer": "Qwen/Qwen3-4B",
+  "prompt_tokens_min": 71,
+  "prompt_tokens_mean": 104.09,
+  "prompt_tokens_max": 179,
+  "expected_duration_s": 69.12478,
+  "note": "frozen after Phase 1; never regenerate"
+}
