@@ -50,14 +50,40 @@ def gsm8k_gold(solution: str) -> str:
     return solution.split("####")[-1].strip().replace(",", "")
 
 
-def load_gsm8k(split: str):
+DATASET = "openai/gsm8k"
+MODEL = "Qwen/Qwen3-4B"
+MAX_MODEL_LEN = 4096          # must match harness/config.py
+TOKEN_MARGIN = 16             # safety margin for template/special tokens
+
+
+def resolve_revision(revision: str | None) -> str:
+    """Pin the dataset to an exact commit (review note: an unpinned dataset can change under the same name)."""
+    if revision:
+        return revision
+    from huggingface_hub import HfApi
+    return HfApi().dataset_info(DATASET).sha
+
+
+def load_gsm8k(split: str, revision: str):
     from datasets import load_dataset  # lazy import: tests of poisson_arrivals() don't need `datasets`
-    return load_dataset("openai/gsm8k", "main", split=split)
+    return load_dataset(DATASET, "main", split=split, revision=revision)
 
 
-def build(workload: str, n: int, rate: float, seed: int, max_tokens: int) -> tuple[list[dict], dict]:
+def prompt_tokens(tok, messages: list[dict]) -> int:
+    """Exact prompt length as vLLM will see it: Qwen3 chat template, generation prompt, thinking off."""
+    ids = tok.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, enable_thinking=False)
+    return len(ids["input_ids"] if isinstance(ids, dict) else ids)
+
+
+def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revision: str) -> tuple[list[dict], dict]:
+    if n <= 0 or not (rate > 0) or max_tokens <= 0:
+        raise ValueError(f"need n > 0, rate > 0, max_tokens > 0 (got n={n}, rate={rate}, max_tokens={max_tokens})")
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(MODEL)
     rng = random.Random(seed)
-    test = load_gsm8k("test")
+    test = load_gsm8k("test", revision)
+    if n > len(test):
+        raise ValueError(f"n={n} exceeds the {len(test)} GSM8K test questions")
     idx = sorted(rng.sample(range(len(test)), n))  # seeded sample of n questions, kept in dataset order
     arrivals = poisson_arrivals(n, rate, seed)
     items = []
@@ -70,16 +96,21 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int) -> tup
                           "gold": gsm8k_gold(row["answer"]), "arrival_s": t, "max_tokens": max_tokens,
                           "ignore_eos": False})
     elif workload == "prefill":
-        # Few-shot block from the TRAIN split so it never overlaps the test questions. ~8 worked solutions is
-        # roughly 1.5-2k tokens, which keeps the whole request inside max_model_len=4096.
-        train = load_gsm8k("train")
+        # Few-shot block from the TRAIN split so it never overlaps the test questions. Start with 8 worked solutions
+        # and drop shots until the TOKENIZED prompt fits max_model_len (measured, not estimated).
+        train = load_gsm8k("train", revision)
+        max_tokens = 1
         for k, (i, t) in enumerate(zip(idx, arrivals)):
             shots = rng.sample(range(len(train)), 8)
-            context = "\n\n".join(f"Question: {train[j]['question']}\nSolution: {train[j]['answer']}" for j in shots)
-            items.append({"id": f"prefill-{i:04d}", "messages": [{"role": "user", "content":
-                          f"{context}\n\nQuestion: {test[i]['question']}\nSolution:"}],
-                          "gold": None, "arrival_s": t, "max_tokens": 1, "ignore_eos": False})
-        max_tokens = 1
+            while True:
+                context = "\n\n".join(f"Question: {train[j]['question']}\nSolution: {train[j]['answer']}"
+                                      for j in shots)
+                msgs = [{"role": "user", "content": f"{context}\n\nQuestion: {test[i]['question']}\nSolution:"}]
+                if prompt_tokens(tok, msgs) + max_tokens + TOKEN_MARGIN <= MAX_MODEL_LEN or len(shots) == 1:
+                    break
+                shots = shots[:-1]
+            items.append({"id": f"prefill-{i:04d}", "messages": msgs,
+                          "gold": None, "arrival_s": t, "max_tokens": max_tokens, "ignore_eos": False})
     elif workload == "decode":
         for k, (i, t) in enumerate(zip(idx, arrivals)):
             items.append({"id": f"decode-{i:04d}", "messages": [{"role": "user", "content":
@@ -88,8 +119,16 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int) -> tup
     else:
         raise ValueError(workload)
 
+    # Every request must fit the frozen context length, measured with the real tokenizer.
+    lengths = [prompt_tokens(tok, it["messages"]) for it in items]
+    too_long = [it["id"] for it, n_tok in zip(items, lengths) if n_tok + it["max_tokens"] > MAX_MODEL_LEN]
+    if too_long:
+        raise ValueError(f"{len(too_long)} requests exceed max_model_len={MAX_MODEL_LEN}: {too_long[:5]}")
+
     meta = {"workload": workload, "n": n, "rate_req_per_s": rate, "seed": seed, "max_tokens": max_tokens,
-            "dataset": "openai/gsm8k main test", "expected_duration_s": arrivals[-1],
+            "dataset": f"{DATASET} main test", "dataset_revision": revision, "tokenizer": MODEL,
+            "prompt_tokens_min": min(lengths), "prompt_tokens_mean": sum(lengths) / len(lengths),
+            "prompt_tokens_max": max(lengths), "expected_duration_s": arrivals[-1],
             "note": "frozen after Phase 1; never regenerate"}
     return items, meta
 
@@ -103,13 +142,14 @@ def main(argv=None) -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--max-tokens", type=int, default=512)
     p.add_argument("--out", default=str(Path(__file__).parent / "trace.jsonl"))
+    p.add_argument("--revision", default=None, help="GSM8K dataset commit; default = current commit, recorded in meta")
     p.add_argument("--force", action="store_true", help="overwrite an existing trace (ONLY before Phase 1 freeze)")
     a = p.parse_args(argv)
 
     out = Path(a.out)
     if out.exists() and not a.force:
         raise SystemExit(f"{out} exists. The trace is frozen; pass --force only if Phase 1 is not finished yet.")
-    items, meta = build(a.workload, a.n, a.rate, a.seed, a.max_tokens)
+    items, meta = build(a.workload, a.n, a.rate, a.seed, a.max_tokens, resolve_revision(a.revision))
     out.write_text("".join(json.dumps(it) + "\n" for it in items))
     out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(f"wrote {len(items)} requests to {out}; arrivals span {meta['expected_duration_s']:.1f}s")
