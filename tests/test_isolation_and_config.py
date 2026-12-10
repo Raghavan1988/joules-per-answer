@@ -3,8 +3,10 @@ tests/test_isolation_and_config.py — PURPOSE
 ============================================
 Guards the project's structural rules and the small pure helpers:
 
-  * JUDGE ISOLATION: nothing in tune/ or harness/ imports judge/, and judge.py imports nothing from the project.
-    (Checked by parsing the source with `ast`, so a comment or string mentioning "judge" does not count.)
+  * JUDGE ISOLATION: nothing in tune/ or harness/ imports judge/, and judge.py imports ONLY the standard library
+    (positively checked against sys.stdlib_module_names). Checked by parsing the source with `ast`, so a comment or
+    string mentioning "judge" does not count.
+  * The rules the judge duplicates on purpose (prompt digest, frozen vLLM flags) match harness/.
   * FROZEN JUDGE: if judge/judge.sha256 exists, judge.py must still match it.
   * The baseline Config() produces exactly plan.md's baseline `vllm serve` command.
   * Config keys are stable and ignore the label.
@@ -44,17 +46,33 @@ def test_tuner_and_harness_never_import_judge(pkg):
         assert "judge" not in imported_modules(f), f"{f} imports judge"
 
 
-def test_judge_imports_nothing_from_project():
-    mods = imported_modules(REPO / "judge" / "judge.py")
-    assert not (mods & {"harness", "tune", "trace", "<relative>"}), mods
+def test_judge_imports_only_stdlib():
+    import sys
+    mods = imported_modules(REPO / "judge" / "judge.py") - {"__future__"}
+    assert mods <= set(sys.stdlib_module_names), mods - set(sys.stdlib_module_names)
+
+
+def test_judge_copies_of_shared_rules_agree():
+    import judge.judge as J
+    from harness import client, config
+    msgs = [{"role": "user", "content": "héllo 1,234"}, {"role": "assistant", "content": "x"}]
+    assert J.messages_digest(msgs) == client.messages_digest(msgs)
+    assert J.FROZEN_FLAGS == config.FROZEN_FLAGS
+
+
+def test_extra_args_cannot_override_frozen_flags():
+    with pytest.raises(ValueError):
+        vllm_command(Config(extra_args=["--max-model-len", "512"]))
+    with pytest.raises(ValueError):
+        vllm_command(Config(extra_args=["--seed=1"]))
+    assert "--enforce-eager" in vllm_command(Config(extra_args=["--enforce-eager"]))
 
 
 def test_judge_hash_if_frozen():
-    hf = REPO / "judge" / "judge.sha256"
-    if not hf.exists():
+    import judge.judge as J
+    if not J.HASH_FILE.exists():
         pytest.skip("judge not frozen yet (expected before the Phase 2 gate)")
-    import hashlib
-    assert hf.read_text().split()[0] == hashlib.sha256((REPO / "judge" / "judge.py").read_bytes()).hexdigest()
+    assert J.frozen_status() == "frozen, hash OK"
 
 
 def test_baseline_command_matches_plan():
