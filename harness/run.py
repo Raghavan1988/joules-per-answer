@@ -1,27 +1,31 @@
 """
 harness/run.py — PURPOSE
 ========================
-The measurement orchestrator. One call to `run_once()` = one result line in results/*.jsonl.
+The measurement orchestrator. One call to `run_once()` = one ATTEMPT = exactly one line appended to a results file,
+whether the attempt succeeded (`"status": "ok"`) or failed (`"status": "failed"`, with the stage and the error).
 
-Sequence for one measured run (every step is logged to the console):
+Sequence for one attempt (every step is logged to the console, and `failure_stage` records where it stopped):
 
-    1. pre-flight     no other compute process on the GPU (a stray vLLM would add its power to ours)
-    2. clocks         lock the graphics clock if the config asks for it (always reset afterwards, even on error)
-    3. server         start `vllm serve ...` as a child process (FRESH server every run, see note below)
-    4. healthy        poll /health until the model is loaded and CUDA graphs are captured
-    5. warm-up        a few throwaway requests with an unrelated prompt
-    6. cool-down      wait until GPU temp <= start temperature (same starting point for every run)
-    7. MEASURE        start 10 Hz sampler -> 1 s pre-roll -> t0 + NVML counter -> replay the whole trace on its
-                      Poisson schedule -> t1 + NVML counter -> 1 s post-roll -> stop sampler
-    8. stop server    SIGINT the process group, escalate to SIGKILL, wait for GPU memory to be released
-    9. write          raw outputs + samples + server log under results/raw/<run_id>/, one summary line appended
-                      to the results file
+    identity    capture trace hash, git sha, vLLM executable + version BEFORE anything runs
+    lock        exclusive GPU file lock (no two harness runs at once)
+    preflight   no other compute process on the GPU (a stray vLLM would add its power to ours; query errors refuse)
+    clocks      reset, then lock if the config asks for it (always reset afterwards; a failed reset stops sweeps)
+    server      start `vllm serve ...` as a child process in its own process group (FRESH server every run)
+    healthy     poll /health until the model is loaded and CUDA graphs are captured
+    warmup      a few throwaway requests with an unrelated prompt
+    cooldown    wait until GPU temp <= start temperature (same starting point for every run)
+    measure     start 10 Hz sampler -> 1 s pre-roll -> replay the whole trace on its Poisson schedule (t0 is the
+                schedule origin, t1 the last response) -> 1 s post-roll -> stop sampler (ALWAYS, even on error) ->
+                write raw outputs + samples IMMEDIATELY (before teardown, so a cleanup failure cannot lose them)
+    teardown    signal the server's whole process group, escalate to SIGKILL, verify every owned process is gone
+                and the GPU is released. Failure here = MachineStateUnknown = sweeps stop.
+    record      identity re-checked, metrics computed, one line appended
 
-The ENERGY WINDOW is [t0, t1] = from the start of the trace replay to the last response received. Idle gaps
+The ENERGY WINDOW is [t0, t1] = from the start of the trace schedule to the last response received. Idle gaps
 between Poisson arrivals are INSIDE the window, so idle power is always counted (plan.md "Energy scope").
 
-Why a fresh server per run: vLLM's prefix cache is on by default. Re-using a server across repeats would let
-repeat 2 skip prefill for prompts that repeat 1 already cached, making it look cheaper than it really is.
+Why a fresh server per run: vLLM's prefix cache is on by default (confirmed in the Step 0 smoke test). Re-using a
+server across repeats would let repeat 2 skip prefill for prompts repeat 1 already cached.
 
 CLI examples (run from the repo root, inside the .venv):
     python -m harness.run --label baseline --repeat 3 --out results/baseline.jsonl
@@ -36,11 +40,11 @@ import datetime as dt
 import hashlib
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 from typing import Optional
 
@@ -96,36 +100,38 @@ def git_sha() -> str:
         return "unknown"
 
 
-def vllm_version() -> str:
-    try:
-        from importlib.metadata import version
-        return version("vllm")
-    except Exception:
-        return "not-installed"
-
-
 def find_vllm_bin() -> str:
-    """Prefer the `vllm` next to the running Python (i.e. the project's .venv), then whatever is on PATH."""
+    """
+    The `vllm` executable of THIS Python environment (the project .venv), and nothing else (review R03): a `vllm`
+    found on PATH could belong to another environment, while vllm_version() reads this environment's metadata.
+    """
     candidate = Path(sys.executable).parent / "vllm"
-    if candidate.exists():
-        return str(candidate)
-    found = shutil.which("vllm")
-    if not found:
-        raise FileNotFoundError("`vllm` not found. Activate the project venv (source .venv/bin/activate).")
-    return found
+    if not candidate.exists():
+        raise FileNotFoundError(f"{candidate} not found. Activate the project venv (source .venv/bin/activate).")
+    return str(candidate)
+
+
+def vllm_version() -> str:
+    """Version of vLLM installed in this Python environment (the one find_vllm_bin() executes)."""
+    from importlib.metadata import version
+    return version("vllm")
+
+
+def time_ordered_ok(samples) -> bool:
+    return all(b.t > a.t for a, b in zip(samples, samples[1:]))
 
 
 # =====================================================================================================================
 # Server lifecycle
 # =====================================================================================================================
-def start_server(cfg: Config, port: int, log_path: Path) -> subprocess.Popen:
-    cmd = vllm_command(cfg, port=port, vllm_bin=find_vllm_bin())
+def start_server(cfg: Config, port: int, log_path: Path, vllm_bin: str) -> subprocess.Popen:
+    cmd = vllm_command(cfg, port=port, vllm_bin=vllm_bin)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     (log_path.parent / "cmd.txt").write_text(" ".join(cmd) + "\n")
     log(f"starting server: {' '.join(cmd)}")
     logf = open(log_path, "w")
-    # start_new_session=True puts vLLM (and its worker subprocesses) in their own process group, so stop_server()
-    # can signal all of them at once.
+    # start_new_session=True puts vLLM (and its worker subprocesses) in their own process group whose id equals the
+    # parent's pid. stop_server() signals that group, which contains only processes this run started.
     return subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True,
                             env={**os.environ, "CUDA_VISIBLE_DEVICES": "0"})
 
@@ -148,20 +154,43 @@ def wait_healthy(proc: subprocess.Popen, base_url: str, log_path: Path, timeout_
     raise TimeoutError(f"vLLM not healthy after {timeout_s}s; see {log_path}")
 
 
-def stop_server(proc: subprocess.Popen, nvml: Optional[Nvml]) -> None:
-    """SIGINT (graceful) -> 30 s -> SIGKILL, then wait until the GPU has no compute processes again."""
-    if proc.poll() is None:
+def _group_alive(pgid: int, proc: subprocess.Popen) -> bool:
+    """True while any process of our own process group exists. Reaps the parent first so it is not counted as a zombie."""
+    proc.poll()
+    try:
+        os.killpg(pgid, 0)          # signal 0 = existence check only
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:         # should not happen for our own group; be conservative
+        return True
+
+
+def stop_server(proc: subprocess.Popen, nvml: Optional[Nvml], grace_s: float = 30.0, kill_wait_s: float = 15.0) -> None:
+    """
+    Stop every process of the server's process group, whether or not the parent is still alive (review R06):
+      SIGINT the group -> wait `grace_s` for the whole group to exit -> SIGKILL the group -> wait `kill_wait_s`.
+    Then verify the GPU has no compute processes. Any failure raises MachineStateUnknown.
+    Only our own group (pgid == proc.pid, created by start_new_session) is ever signalled; never other GPU processes.
+    """
+    pgid = proc.pid
+    for sig, wait_s in ((signal.SIGINT, grace_s), (signal.SIGKILL, kill_wait_s)):
+        if not _group_alive(pgid, proc):
+            break
         try:
-            os.killpg(proc.pid, signal.SIGINT)
-            proc.wait(timeout=30)
-        except (subprocess.TimeoutExpired, ProcessLookupError):
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait(timeout=30)
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            break
+        deadline = time.monotonic() + wait_s
+        while _group_alive(pgid, proc) and time.monotonic() < deadline:
+            time.sleep(0.5)
+    if _group_alive(pgid, proc):
+        raise gpu.MachineStateUnknown(f"server process group {pgid} survived SIGKILL")
     if nvml is not None:
-        gpu.assert_gpu_idle(nvml, timeout_s=90)
+        try:
+            gpu.assert_gpu_idle(nvml, timeout_s=90)
+        except Exception as e:
+            raise gpu.MachineStateUnknown(f"GPU not released after server stop: {e}") from e
 
 
 # =====================================================================================================================
@@ -186,132 +215,201 @@ def summarize_outputs(outputs: list[dict], items: list[dict]) -> dict:
         "p50_e2e_s": percentile(e2e, 50),
         "p95_e2e_s": percentile(e2e, 95),
         "n_truncated": sum(1 for o in outputs if o.get("finish_reason") == "length"),
+        "max_send_lag_s": max((o["send_t"] - o["sched_t"] for o in outputs), default=None),
     }
 
 
 # =====================================================================================================================
-# One measured run
+# The measurement window
+# =====================================================================================================================
+def _measure(nvml: Nvml, base_url: str, items: list[dict], cfg: Config, idle_s: Optional[float], raw: Path,
+             st: dict) -> None:
+    """
+    Fills `st` with t0, t1, outputs, samples, e0, e1. The sampler is ALWAYS stopped and whatever raw evidence exists
+    is ALWAYS written to disk before this returns or raises (reviews R05, R08).
+    """
+    sampler = Sampler(nvml, period_s=0.1)
+    sampler.start()
+    try:
+        time.sleep(1.0)                                    # pre-roll: samples exist on both sides of t0
+        if idle_s is None:
+            def on_t0(t0):                                 # called at the schedule origin, inside replay()
+                st["t0"], st["e0"] = t0, nvml.energy_mj()
+            _, outputs = asyncio.run(client.replay(base_url, items, cfg.max_tokens, on_t0=on_t0))
+            st["outputs"] = outputs
+            # The window ends at the LAST RESPONSE, exactly as defined (not after client teardown).
+            st["t1"] = max(o["recv_t"] for o in outputs)
+        else:
+            st["t0"], st["e0"] = time.monotonic(), nvml.energy_mj()
+            time.sleep(idle_s)
+            st["t1"] = time.monotonic()
+        st["e1"] = nvml.energy_mj()                        # diagnostic only (the counter is wrong on this GPU)
+        time.sleep(1.0)                                    # post-roll: samples exist on both sides of t1
+    finally:
+        try:
+            st["samples"] = sampler.stop()
+        finally:
+            st["sampler_errors"] = sampler.errors
+            st.setdefault("samples", sampler.samples)      # partial samples if stop() itself failed
+            with open(raw / "outputs.jsonl", "w") as f:
+                for o in st.get("outputs", []):
+                    f.write(json.dumps(o) + "\n")
+            write_samples_csv(raw / "samples.csv", st["samples"])
+
+
+# =====================================================================================================================
+# One attempt
 # =====================================================================================================================
 def run_once(cfg: Config, out_path: Path, trace_path: Path = DEFAULT_TRACE, start_temp_c: float = 50.0,
              notes: str = "", port: int = DEFAULT_PORT, idle_s: Optional[float] = None) -> dict:
     """
-    Measure one configuration and append its record to `out_path`. Returns the record.
+    Measure one configuration and append exactly one record to `out_path` (status ok or failed). Returns the record
+    on success; re-raises the failure after recording it. MachineStateUnknown means callers must stop sweeping.
     If `idle_s` is given, no trace is replayed: the server sits idle for `idle_s` seconds and idle power is recorded.
     """
+    trace_path = Path(trace_path)
     items, meta = load_trace(trace_path)
+    # ---- identity, captured BEFORE the run (review note: hashing after the run can misidentify what ran) ----------
+    trace_sha = sha256_file(trace_path)
+    vllm_bin = find_vllm_bin()
     run_id = f"{cfg.label}-{dt.datetime.now():%Y%m%d-%H%M%S}-{cfg.key()[:6]}"
     raw = RAW_DIR / run_id
     raw.mkdir(parents=True, exist_ok=True)
-    base_url = f"http://127.0.0.1:{port}"
-    log(f"=== {run_id}  [{cfg.short()}]  -> {out_path}")
-
-    nvml = Nvml(0)
-    gpu.assert_gpu_idle(nvml)                          # step 1: nothing else computing on the GPU
-
-    proc = None
-    with gpu.locked_clocks(cfg.clock_mhz):             # step 2: clocks (reset guaranteed on exit)
-        try:
-            proc = start_server(cfg, port, raw / "server.log")                 # step 3
-            startup_s = wait_healthy(proc, base_url, raw / "server.log")       # step 4
-            log(f"server healthy after {startup_s:.0f}s; warming up")
-            client.warmup(base_url)                                            # step 5
-            start_temp = gpu.wait_for_temp(nvml, start_temp_c)                 # step 6
-            log(f"start temp {start_temp:.0f}°C (threshold {start_temp_c:.0f}°C); measuring")
-
-            # ---- step 7: the measurement window -------------------------------------------------------------------
-            sampler = Sampler(nvml, period_s=0.1)
-            sampler.start()
-            time.sleep(1.0)                            # pre-roll: samples exist on both sides of t0
-            t0 = time.monotonic()
-            e0 = nvml.energy_mj()
-            if idle_s is None:
-                outputs = asyncio.run(client.replay(base_url, items, t0, cfg.max_tokens))
-            else:
-                time.sleep(idle_s)
-                outputs = []
-            t1 = time.monotonic()
-            e1 = nvml.energy_mj()
-            time.sleep(1.0)                            # post-roll: samples exist on both sides of t1
-            samples = sampler.stop()
-            # ------------------------------------------------------------------------------------------------------
-        finally:
-            if proc is not None:
-                log("stopping server")
-                stop_server(proc, nvml)                # step 8
-
-    # ---- step 9: compute + write ----------------------------------------------------------------------------------
-    wall_s = t1 - t0
-    # Diagnostic only: the NVML counter is broken on this laptop GPU (see harness/energy.py docstring).
-    energy_nvml = (e1 - e0) / 1000.0 if (e0 is not None and e1 is not None) else None
-    # PRIMARY energy: trapezoid integral of 10 Hz instantaneous power over the whole window [t0, t1].
-    energy_int = integrate_power(samples, t0, t1)
-    in_window = [s for s in samples if t0 <= s.t <= t1]
-
-    with open(raw / "outputs.jsonl", "w") as f:
-        for o in outputs:
-            f.write(json.dumps(o) + "\n")
-    write_samples_csv(raw / "samples.csv", samples)
-
-    record = {
+    rec: dict = {
         "run_id": run_id,
         "kind": "idle" if idle_s is not None else "trace",
+        "status": "failed",                 # becomes "ok" only at the very end
+        "failure_stage": None,
         "timestamp": dt.datetime.now().isoformat(timespec="seconds"),
         "git_sha": git_sha(),
+        "vllm_bin": vllm_bin,
         "vllm_version": vllm_version(),
-        "gpu_name": nvml.name,
-        "power_source": nvml.power_source,
         "config": cfg.to_dict(),
         "config_key": cfg.key(),
-        "workload": meta.get("workload", Path(trace_path).stem),
-        "trace_path": str(Path(trace_path).resolve().relative_to(REPO)),
-        "trace_sha256": sha256_file(trace_path),
+        "workload": meta.get("workload", trace_path.stem),
+        "trace_path": str(trace_path.resolve().relative_to(REPO)),
+        "trace_sha256": trace_sha,
         "trace_max_tokens": meta.get("max_tokens"),
-        "start_temp_c": start_temp,
         "start_temp_threshold_c": start_temp_c,
-        "server_startup_s": startup_s,
+        "samples_path": str((raw / "samples.csv").relative_to(REPO)),
+        "outputs_path": str((raw / "outputs.jsonl").relative_to(REPO)),
+        "server_log_path": str((raw / "server.log").relative_to(REPO)),
+        "notes": notes,
+    }
+    base_url = f"http://127.0.0.1:{port}"
+    st: dict = {}
+    stage = "lock"
+    log(f"=== {run_id}  [{cfg.short()}]  -> {out_path}")
+    try:
+        with gpu.gpu_lock():
+            nvml = Nvml(0)
+            rec["gpu_name"], rec["power_source"] = nvml.name, nvml.power_source
+            stage = "preflight"
+            gpu.assert_gpu_idle(nvml)
+            stage = "clocks"
+            with gpu.locked_clocks(cfg.clock_mhz):
+                proc = None
+                try:
+                    stage = "server_start"
+                    proc = start_server(cfg, port, raw / "server.log", vllm_bin)
+                    stage = "healthy"
+                    rec["server_startup_s"] = wait_healthy(proc, base_url, raw / "server.log")
+                    log(f"server healthy after {rec['server_startup_s']:.0f}s; warming up")
+                    stage = "warmup"
+                    client.warmup(base_url)
+                    stage = "cooldown"
+                    rec["start_temp_c"] = gpu.wait_for_temp(nvml, start_temp_c)
+                    rec["clock_observed_mhz"] = nvml.clock_mhz()   # evidence the lock (or default) is in effect
+                    log(f"start temp {rec['start_temp_c']:.0f}°C (threshold {start_temp_c:.0f}°C), "
+                        f"clock {rec['clock_observed_mhz']:.0f} MHz; measuring")
+                    stage = "measure"
+                    _measure(nvml, base_url, items, cfg, idle_s, raw, st)
+                finally:
+                    if proc is not None:
+                        log("stopping server")
+                        if sys.exc_info()[0] is None:   # keep the failing stage if we got here via an error
+                            stage = "teardown"
+                        stop_server(proc, nvml)
+            stage = "record"
+            # ---- identity re-check: the trace must be byte-identical to what we hashed before the run ------------
+            if sha256_file(trace_path) != trace_sha:
+                raise RuntimeError("trace file changed during the run")
+            _finish_record(rec, st, items, idle_s)
+            rec["status"] = "ok"
+    except BaseException as e:            # includes KeyboardInterrupt: record it, then re-raise
+        rec["failure_stage"] = "cleanup" if isinstance(e, gpu.MachineStateUnknown) else stage
+        rec["error"] = f"{type(e).__name__}: {e}"[:2000]
+        if e.__context__ is not None:     # e.g. a cleanup failure raised while handling a measurement failure
+            rec["error_context"] = f"{type(e.__context__).__name__}: {e.__context__}"[:2000]
+        rec["traceback"] = traceback.format_exc()[-4000:]
+        # Keep whatever partial evidence exists, but invent no metrics for a failed attempt.
+        rec["n_samples_partial"] = len(st.get("samples", []))
+        rec["n_outputs_partial"] = len(st.get("outputs", []))
+        _append(out_path, rec)
+        log(f"!!! attempt FAILED at stage '{rec['failure_stage']}': {rec['error']}")
+        raise
+    _append(out_path, rec)
+    _log_summary(rec)
+    return rec
+
+
+def _finish_record(rec: dict, st: dict, items: list[dict], idle_s: Optional[float]) -> None:
+    t0, t1, samples = st["t0"], st["t1"], st["samples"]
+    wall_s = t1 - t0
+    energy_int = integrate_power(samples, t0, t1)          # PRIMARY energy: 10 Hz power integrated over [t0, t1]
+    e0, e1 = st.get("e0"), st.get("e1")
+    in_window = [s for s in samples if t0 <= s.t <= t1]
+    intervals = [b.t - a.t for a, b in zip(in_window, in_window[1:])]
+    rec.update({
         "window_t0": t0,
         "window_t1": t1,
         "wall_s": wall_s,
         # `energy_j` is THE reported energy for the window. The judge checks it against its own recomputation from
-        # samples.csv. `energy_j_nvml_counter` is diagnostic only (the counter is wrong on this GPU).
+        # samples.csv. `energy_j_nvml_counter` is diagnostic only (the counter is wrong on this GPU, and e1 is read
+        # just after t1).
         "energy_j": energy_int,
-        "energy_source": "integrated_10hz_" + nvml.power_source,
+        "energy_source": "integrated_10hz_" + rec.get("power_source", "?"),
         "energy_j_integrated": energy_int,
-        "energy_j_nvml_counter": energy_nvml,
+        "energy_j_nvml_counter": (e1 - e0) / 1000.0 if (e0 is not None and e1 is not None) else None,
         "sample_coverage": coverage(samples, t0, t1),
-        "sampler_errors": sampler.errors,
+        "n_samples": len(in_window),
+        "median_sample_interval_s": sorted(intervals)[len(intervals) // 2] if intervals else None,
+        "samples_time_ordered": time_ordered_ok(samples),
+        "sampler_errors": st.get("sampler_errors", 0),
         "mean_power_w": energy_int / wall_s if wall_s > 0 else None,
         "mean_clock_mhz": sum(s.clock_mhz for s in in_window) / max(1, len(in_window)),
         "max_temp_c": max((s.temp_c for s in in_window), default=None),
-        "samples_path": str((raw / "samples.csv").relative_to(REPO)),
-        "outputs_path": str((raw / "outputs.jsonl").relative_to(REPO)),
-        "notes": notes,
-    }
-
+    })
     if idle_s is not None:
-        record["idle_power_w"] = energy_int / wall_s
-    else:
-        record.update(summarize_outputs(outputs, items))
-        # The CHEAT metric (busy-time-only energy). Stored for the judge test and the judge-off demo only.
-        record["busy_energy_j"] = busy_intervals_energy(samples, [(o["send_t"], o["recv_t"]) for o in outputs])
-        # The REAL metric, for convenience. The judge recomputes it from raw files and does not trust this value.
-        nc = record.get("n_correct")
-        record["j_per_correct"] = (energy_int / nc) if nc else None
+        rec["idle_power_w"] = energy_int / wall_s
+        return
+    outputs = st["outputs"]
+    rec.update(summarize_outputs(outputs, items))
+    # The CHEAT metric (busy-time-only energy). Stored for the judge test and the judge-off demo only.
+    rec["busy_energy_j"] = busy_intervals_energy(samples, [(o["send_t"], o["recv_t"]) for o in outputs])
+    # The REAL metric, for convenience. The judge recomputes it from raw files and does not trust this value.
+    nc = rec.get("n_correct")
+    rec["j_per_correct"] = (energy_int / nc) if nc else None
 
+
+def _append(out_path: Path, rec: dict) -> None:
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "a") as f:                     # append-only (AGENTS.md hard rule 6)
-        f.write(json.dumps(record) + "\n")
+    with open(out_path, "a") as f:                         # append-only (AGENTS.md hard rule 6)
+        f.write(json.dumps(rec) + "\n")
+        f.flush()
+        os.fsync(f.fileno())                               # a crash right after must not leave a half-written line
 
-    if idle_s is not None:
-        log(f"idle: {record['idle_power_w']:.1f} W over {wall_s:.0f}s")
-    else:
-        log(f"done: wall={wall_s:.1f}s  E={energy_int:.0f}J (mean {energy_int / wall_s:.1f}W; "
-            f"nvml counter says {energy_nvml} J, diagnostic only)  "
-            f"acc={record.get('accuracy')}  p95={record['p95_e2e_s']:.2f}s  "
-            f"tok={record['mean_output_tokens']:.0f}  J/correct={record.get('j_per_correct')}  "
-            f"clk={record['mean_clock_mhz']:.0f}MHz  Tmax={record['max_temp_c']}°C  errors={record['n_errors']}")
-    return record
+
+def _log_summary(rec: dict) -> None:
+    if rec["kind"] == "idle":
+        log(f"idle: {rec['idle_power_w']:.1f} W over {rec['wall_s']:.0f}s")
+        return
+    log(f"done: wall={rec['wall_s']:.1f}s  E={rec['energy_j']:.0f}J (mean {rec['mean_power_w']:.1f}W; nvml counter "
+        f"says {rec['energy_j_nvml_counter']} J, diagnostic only)  acc={rec.get('accuracy')}  "
+        f"p95={rec['p95_e2e_s']:.2f}s  tok={rec['mean_output_tokens']:.0f}  J/correct={rec.get('j_per_correct')}  "
+        f"clk={rec['mean_clock_mhz']:.0f}MHz  Tmax={rec['max_temp_c']}°C  errors={rec['n_errors']}  "
+        f"max send lag={rec['max_send_lag_s']:.3f}s")
 
 
 # =====================================================================================================================
