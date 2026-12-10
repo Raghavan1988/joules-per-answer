@@ -190,6 +190,13 @@ class Nvml:
     def temp_c(self) -> float:
         return float(self.nv.nvmlDeviceGetTemperature(self.handle, self.nv.NVML_TEMPERATURE_GPU))
 
+    def power_limit_w(self) -> Optional[float]:
+        """Enforced GPU power limit in watts (115 W on AC on this laptop; the driver cuts it to 50 W on battery)."""
+        try:
+            return self.nv.nvmlDeviceGetEnforcedPowerLimit(self.handle) / 1000.0
+        except Exception:
+            return None
+
     def energy_mj(self) -> Optional[float]:
         """NVML total energy counter in millijoules, or None if this GPU does not support it."""
         try:
