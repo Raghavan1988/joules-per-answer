@@ -72,7 +72,14 @@ def load_gsm8k(split: str, revision: str):
 def prompt_tokens(tok, messages: list[dict]) -> int:
     """Exact prompt length as vLLM will see it: Qwen3 chat template, generation prompt, thinking off."""
     ids = tok.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, enable_thinking=False)
-    return len(ids["input_ids"] if isinstance(ids, dict) else ids)
+    # transformers 5 returns a BatchEncoding (dict-like but NOT a dict subclass); older versions return a list of ids.
+    # len() of a BatchEncoding counts its keys (2), which is why this checks for "input_ids" explicitly.
+    if hasattr(ids, "keys") and "input_ids" in ids:
+        ids = ids["input_ids"]
+    n = len(ids)
+    if n < 10:   # every real prompt here has instruction text; a tiny count means the length is being misread
+        raise RuntimeError(f"implausible prompt length {n} tokens: tokenizer output format changed?")
+    return n
 
 
 def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revision: str) -> tuple[list[dict], dict]:
