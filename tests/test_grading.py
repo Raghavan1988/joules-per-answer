@@ -26,6 +26,9 @@ CASES = [
     (None, "4", False),                            # errored request
     ("Answer: 0.5", "0.5", True),
     ("Answer: 2", "2.0", True),                    # numeric, not string, compare
+    ("Answer: .5", "0.5", True),                   # policy: a bare leading decimal is read as written
+    ("Answer: .5", "5", False),
+    ("Answer: -.25", "-0.25", True),
 ]
 
 
