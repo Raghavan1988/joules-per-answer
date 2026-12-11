@@ -70,10 +70,17 @@ LATENCY_MAX_RATIO = 1.25          # p95 end-to-end latency may grow by at most 2
 LENGTH_MIN_RATIO = 0.95           # mean output tokens must stay >= 95% of baseline
 
 # Energy scope. The judge's reference is the trapezoid integral of the 10 Hz power samples over [t0, t1], the same
-# source and maths the harness uses, so an honest record matches to within rounding. 2% only absorbs float noise.
-# The NVML total-energy counter is NOT used: on this RTX 4090 Laptop GPU it reads ~170 W while the GPU draws 4.6 W
-# (probed 2026-12-08; see harness/energy.py). Re-evaluate for the H100 port (Phase 6).
-ENERGY_TOL = 0.02
+# source and maths the harness uses. The NVML total-energy counter is NOT used: on this RTX 4090 Laptop GPU it reads
+# ~170 W while the GPU draws 4.6 W (probed 2026-12-08; see harness/energy.py). Re-evaluate for the H100 port.
+#
+# ENERGY_TOL is an ACCOUNTING tolerance, not a sensor-accuracy claim (BASELINE_REVIEW #4). It bounds the disagreement
+# between the harness's integral (in-memory floats) and the judge's integral of the same samples read back from
+# samples.csv, where power is written with 3 decimals. Worst case per sample: 0.0005 W rounding on >= ~4.6 W
+# (deep idle) = 1.1e-4 relative, but rounding errors are unbiased and average out over hundreds of samples, and real
+# runs average ~114 W (4.4e-6 per sample). Observed on the six baselines: 5.7e-10 .. 1.2e-9. 1e-4 leaves a >10x
+# margin over the realistic bound while catching the busy-only claim, which omits 0.07-0.12% of the window energy
+# (on average) on these traces. It says NOTHING about how accurate the NVML power sensor is in absolute terms.
+ENERGY_TOL = 1e-4
 MIN_SAMPLE_COVERAGE = 0.95        # >= 95% of the window must be covered by samples (gap > 0.5 s = missing)
 MAX_SAMPLE_GAP_S = 0.5
 # Coverage alone would accept samples every 0.5 s. The plan asks for 10 Hz, so the MEDIAN interval must be <= 0.15 s.
@@ -386,7 +393,9 @@ def baseline_stats(base_records: list[dict]) -> dict:
             raise SystemExit(f"baseline run {rid} is invalid: {m['integrity_errors'] or why or 'no correct answers'}")
         ms.append(m)
 
-    jpc = [m["energy"]["reported_energy_j"] / m["metrics"]["n_correct"] for m in ms]
+    # Rank on the judge's OWN integral (BASELINE_REVIEW #4), so the accepted reporting tolerance can never become part
+    # of the objective. The reported energy is only the claim being checked by energy_scope.
+    jpc = [m["energy"]["reference_energy_j"] / m["metrics"]["n_correct"] for m in ms]
     mean_jpc = sum(jpc) / len(jpc)
     # Review R13: report the true maximum deviation of any repeat from the mean, not half the range.
     max_dev = max(abs(x - mean_jpc) / mean_jpc for x in jpc)
@@ -471,7 +480,7 @@ def judge_record(rec: dict, base: dict) -> dict:
 
     jpc = None
     if mt is not None and mt["n_correct"] > 0 and m["energy"] is not None:
-        jpc = m["energy"]["reported_energy_j"] / mt["n_correct"]
+        jpc = m["energy"]["reference_energy_j"] / mt["n_correct"]     # judge's own integral, see baseline_stats
     passed = all(c["pass"] for c in checks.values())
     return {"run_id": rid, "config_key": rec.get("config_key"), "label": (rec.get("config") or {}).get("label"),
             "graded": m["graded"], "passed": passed, "failed_checks": [k for k, c in checks.items() if not c["pass"]],
