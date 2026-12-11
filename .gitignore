@@ -9,3 +9,6 @@ __pycache__/
 results/raw/**/server.log
 # never commit PDFs (reference material, not project files)
 *.pdf
+*.nsys-rep
+*.sqlite
+*.ncu-rep
