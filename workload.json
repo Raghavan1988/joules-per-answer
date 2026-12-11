@@ -1,5 +1,5 @@
 {
-  "_purpose": "Which trace and which baseline file the harness and tuner use by default. Chosen 2026-12-10, after seeing both baselines (disclosed). The primary workload is the one claims are made on; the secondary one is a robustness check of the selected config against its OWN baseline. Never edit after the judge freeze without the user's approval.",
+  "_purpose": "Which trace and which baseline file the harness and tuner use by default. Chosen 2026-12-10 and approved by the user, after seeing both baselines (disclosed). The primary workload is the one claims are made on; the secondary one is a robustness check of the selected config against its OWN baseline. Never edit after the judge freeze without the user's approval.",
   "primary": {"name": "r1.5", "trace": "trace/trace_r1.5.jsonl", "baseline": "results/baseline_r1.5.jsonl"},
   "secondary": {"name": "r3", "trace": "trace/trace.jsonl", "baseline": "results/baseline.jsonl"}
 }
