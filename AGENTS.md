@@ -211,7 +211,7 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 - [x] Also build `trace/prefill.jsonl` and `trace/decode.jsonl` (`--workload prefill|decode --out ...`) for lever 1.
 - [x] Idle run: 60 s with the server up and no load → 11.7 W (`idle-20261209-210546-0c380e`).
 - [x] Baseline × 3 at both rates: 3 req/s 47.1 J/correct (max dev 0.6%), 1.5 req/s 90.2 (max dev 0.5%).
-- **Gate: PASSED 2026-12-09** at both rates. 1.5 req/s chosen as primary 2026-12-10 (disclosed; baseline_report.md §8).
+- **Gate: PASSED 2026-12-09** at both rates. 1.5 req/s chosen as primary 2026-12-10, approved by the user (disclosed; baseline_report.md §8).
 - **Gate:** J/correct range within ±5% across the 3 runs. If wider, raise the run length or the arrival count
   (regenerate the trace *only now, before freeze*) and/or lower the start temperature, then redo.
 
