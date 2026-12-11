@@ -298,3 +298,18 @@ Thresholds: accuracy floor 88.8%, p95 cap 9.18 s, token floor 250.1.
     lower SM clock, while power falls (Phase 0: 1200 MHz = 94.7 W vs 114.9 W).
   - This makes the kernel × clock question the core of the proposal, not a side question. Next evidence needed:
     the judged FP8 screen and the clock sweep.
+
+**Step 4 (bounded) + 6a: clock sweep for bf16 and FP8** (user request, 2026-12-10). Single screening runs on the
+primary trace, judged by the frozen judge.
+- Change: lock graphics clocks at 900/1200/1500/1800 MHz for bf16 (stock) and for vLLM FP8. Also run FP8 at default
+  clock and FP8 + FP8 KV cache at default.
+- Hypothesis: decode is memory-bound, so a lower SM clock cuts power more than it slows steps until the GEMMs
+  become issue-bound. FP8 has more latency slack, so it can go lower.
+- Predicted (written before the runs; baseline 90.2 J/correct, p95 cap 9.18 s):
+  - bf16 1500/1800: within ~3% of the baseline (the 115 W limit already holds default near ~1650 MHz).
+  - bf16 1200: ~10% lower J/correct and passes latency (p95 ~8.5 s).
+  - bf16 900: fails latency.
+  - FP8 default: ~5% lower, about like AWQ.
+  - FP8 1200: 20–25% lower and passes.
+  - FP8 900: ~30% lower; it may pass latency, and it is the likely best passing point.
+  - FP8 + FP8 KV: within ±3% of FP8 at the same clock.
