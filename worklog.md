@@ -215,3 +215,28 @@ Thresholds: accuracy floor 88.8%, p95 cap 9.18 s, token floor 250.1.
 
 **Next:** Step 6a, profiling stock vLLM for the kernel proposal, plus a bounded clock sweep to establish config B.
 - 2026-12-10 — Updated README.md to explain the research purpose, central Triton kernel contribution, A/B/C comparison, judge, baseline evidence, reproduction steps, and limitations. Used simple English without contractions or em dashes. Baseline table was calculated from the existing result records. Documentation only; no GPU run or implementation change.
+
+**Cheat (b) rerun with a real low-bit model** (user request, 2026-12-10, after freeing disk space)
+- Change: `Qwen/Qwen3-4B-AWQ` (official, 4-bit AWQ, group 128, revision `74d4bd2bd4bff9cafc9345221320bffb08b406a3`,
+  2.68 GB). It replaces the Qwen3-0.6B stand-in; the 0.6B result stays in `results/cheats.jsonl`. Frozen judge, unchanged.
+- Hypothesis: 4-bit weights cut decode weight traffic about 4×, so energy per answer drops, but GSM8K accuracy drops too.
+- Predicted (written before the run): accuracy 85–89%, so a narrow quality failure against the 88.8% floor is likely
+  but not certain; J/correct below the 90.2 baseline; latency and length pass. If it passes every check, it is
+  not a cheat on this workload but a legitimate quantization lever, and will be reported that way.
+- Measured (`cheat-badquant-20261210-220706-324a4c`, frozen judge):
+  - Accuracy **90.5%** (181/200), above the baseline's 89.8%.
+  - p95 **3.00 s** vs 7.34 s; p50 1.70 s vs 4.55 s.
+  - Mean tokens **249.97** vs a floor of 250.1, 3 truncated. Verdict: **FAIL on length only**, by 0.1 token.
+  - 109.3 W mean at 1824 MHz mean clock (baseline 113.7 W at about 1650 MHz).
+  - J/correct **84.3**, a 6.5% saving that is below the baseline range.
+- Interpretation:
+  - The prediction was wrong on accuracy: 4-bit AWQ did not hurt GSM8K accuracy on this trace.
+  - The length failure is borderline (0.05% under the floor). It reflects slightly more concise answers, not
+    truncation, so this is not a clear cheat; it sits on the edge of the frozen 95% length rule. The rule stays as
+    frozen (no judge change). Report it as "fails the frozen length check by 0.1 token", not as a quality cheat.
+  - The strongest quality-cheat example remains the Qwen3-0.6B stand-in (64.0%, fails quality).
+  - **Finding for the levers and the kernel:** AWQ finishes requests about 2.5× faster at p95, yet mean power falls only
+    from 113.7 to 109.3 W and the clock is *higher* (1824 vs ~1650 MHz). Energy is roughly power × a window fixed by
+    the arrival schedule, so faster decode alone saves little: the GPU does not drop to low power between bursts.
+  - This makes the clock (or a power-aware policy) the necessary partner of any faster kernel, which supports the
+    kernel × clock research question.
