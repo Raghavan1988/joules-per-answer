@@ -5,7 +5,7 @@ Developed and tested on a laptop RTX 4090.
 
 ## Project description
 
-**Problem.** Inference engines are tuned for speed, not energy. Nobody reports joules per answer, and an optimiser told to minimise joules will cheat: shorter answers, lower quality, slow serving, or leaving idle power out of the count.
+**Problem.** Inference engines are tuned for speed, not energy. Energy measurement and energy-aware tuning of LLM serving already exist (ML.ENERGY, DynamoLLM, throttLL'eM, AdaptShift; see "Related work"). But an optimiser told to minimise joules will cheat: shorter answers, lower quality, slow serving, or leaving idle power out of the count. And published savings come from configuration tuning, rarely from a kernel judged end to end on useful answers.
 
 **What this project builds.**
 
@@ -13,12 +13,22 @@ Developed and tested on a laptop RTX 4090.
 2. A fixed judge that rejects any configuration that wins by cheating.
 3. An autotuner that searches energy levers (GPU clocks, concurrency, FP8, speculative decoding) and keeps a configuration only if the judge passes it.
 4. A demonstration of the optimiser cheating with the judge off, and being caught with it on.
+5. **A custom Triton decode kernel, judged end to end** (Phase 5, central since 2026-12-10). Its contribution is the saving it adds *on top of* the best configuration built from vLLM's existing features.
+
+**Headline: two numbers** (mentor feedback 2026-12-10, "the second number is the first"):
+
+1. *Settings saving:* stock vLLM → best judge-passing config using existing vLLM features (clocks, concurrency, FP8, speculation).
+2. *Kernel saving:* that config → the same config plus the custom kernel. Only this comparison isolates the kernel.
+
+Joules per correct answer is primary; joules per output token is reported alongside.
 
 **Metric.** Joules per correct answer = whole-run GPU energy (idle included) ÷ number of answers the judge marks correct.
 
-**Target.** At least 35% fewer joules per correct answer than stock vLLM on the same GPU, model and trace, with the judge passing. Stretch: 50%.
+**Target.** At least 35% fewer joules per correct answer than stock vLLM on the same GPU, model and trace, with the judge passing. Stretch: 50%. Kernel: a saving beyond the settings config that falls outside that config's 3-repeat range. Missing a target is still a result (see "Outcomes").
 
-**Role of the laptop.** The laptop 4090 is the development and test rig. Everything in this plan runs on it. Laptop numbers do not transfer to data-centre GPUs, so the final headline number should be re-measured on a rented H100 (Phase 6, optional for the laptop pilot).
+**Dates.** Demo day Mon 28 Dec 2026. Final code and worklog Thu 31 Dec 2026.
+
+**Role of the laptop.** The laptop 4090 is the development and test rig. Everything in this plan runs on it. Laptop numbers do not transfer to data-centre GPUs, so the final headline number should be re-measured on a rented H100 (Phase 7, optional for the laptop pilot).
 
 ## Assumptions to confirm
 
@@ -133,25 +143,52 @@ One results line per run. A change counts only if it beats the baseline range fr
 
 **Gate:** two results. Judge off: the tuner's "best" config and which cheats it used. Judge on: the best honest config and its saving against baseline.
 
-### Phase 5: Write-up (1 day)
+### Phase 5: Kernel (central; 14–24 Dec)
 
-- README: the problem, one diagram, one results table, the cheat demo, limits (laptop GPU, one model, one trace).
-- One draft, one critique, publish.
+Decode is memory-bound, so energy follows bytes moved. The kernel's job is to move fewer bytes (or to move them more efficiently) than vLLM already does in the settings config.
 
-### Phase 6 (after the laptop pilot): port to H100
+1. **Profile first** (nsys + ncu) the best passing settings config, at the decode batch sizes the trace actually produces. Rank kernels by their share of decode time and their achieved bandwidth vs the GPU's peak. The target is the kernel with the largest (share × gap).
+2. **Write the prediction in `worklog.md` before writing code.** Whole-trace reduction ≈ that operation's share of energy × its fractional reduction.
+   - *Prior estimate (from the Qwen3-4B config, not yet measured):* a bf16 decode step reads ~8.0 GB of weights but only ~0.2–0.5 GB of KV cache (144 KiB/token at ~236 tokens of context). KV is ~3% of bytes at 1.5 req/s.
+   - An FP8-KV attention kernel is therefore capped at ~1.5% here. The weight path (FP8 weight GEMV/GEMM at small batch, fused dequant, fused gate/up + SiLU) is the likelier target.
+   - vLLM already ships FP8 weights and FP8 KV on Ada, so the kernel must beat those paths, not bf16.
+3. **Validate in order:** numerical correctness vs the vLLM op (tolerance stated); speed and isolated energy on representative shapes; then integrated whole-trace energy through the harness and the frozen judge.
+4. **Decisive experiment:** stock vLLM → best passing settings config → settings config + kernel. 3 repeats each, interleaved.
+5. Optional: autotune the kernel's tile parameters with measured energy, not time, as the objective.
+
+**Gate:** the kernel's integrated saving (or a null result) against the settings config, with the judge verdict and an explanation of the mechanism.
+
+### Phase 6: Write-up and demo (25–31 Dec)
+
+- README: the problem, one diagram, the two-number results table, the cheat demo, the kernel profile, limits (laptop GPU, one model, one primary trace, single-run screening, online FP8, uncalibrated absolute sensor accuracy).
+- Robustness: the final config on the secondary (3 req/s) trace against its own baseline, and on held-out GSM8K questions.
+- Demo 28 Dec; final code and worklog 31 Dec.
+
+### Phase 7 (after the pilot): port to H100
 
 - Rent a bare-metal or full-passthrough H100.
-- Re-run Phases 0–4 with real power caps, Qwen3-8B, and prefill and decode on separate GPUs if cap switching is slow.
+- Re-run Phases 0–5 with real power caps, Qwen3-8B, and prefill and decode on separate GPUs if cap switching is slow.
 
-### Stretch: one kernel tuned for joules
+## Outcomes and what each means
 
-One small Triton kernel on the decode path, autotuned with measured energy as the objective instead of time. Only start this after Phase 4's gate passes.
+| Outcome | Interpretation |
+|---|---|
+| Lower power but unchanged or higher total energy | Slower execution offsets the power reduction |
+| Lower energy but failed quality or latency | A trade-off exists, but it is not acceptable under the chosen constraints |
+| Settings help, kernel does not | The serving result stands; the kernel contribution is unproven |
+| Kernel energy improves in isolation but not end to end | Its operation's share is too small, or integration overhead offsets it |
+| Measurements unreliable | Inconclusive |
+| Reliable, no improvement | Those approaches did not help under these conditions (not "impossible") |
+
+## Related work (to compare against, not to claim novelty over)
+
+ML.ENERGY Benchmark (NeurIPS D&B 2025); DynamoLLM (HPCA 2025); throttLL'eM (arXiv 2408.05235); Energy Considerations of LLM Inference (ACL 2025); Characterization of Request and Token Energy Costs (IISWC 2026); AdaptShift (arXiv 2611.41045, preprint); The Illusion of Power Capping in LLM Decode (arXiv 2605.11999: clock locking saves up to 32% of decode energy on H200); FlashAttention (NeurIPS 2022). Full notes are in `BASELINE_REVIEW.md`.
 
 ## Rules
 
-- "Done" is the Phase 4 gate plus the README.
+- "Done" is the Phase 4 gate, the Phase 5 kernel result (positive or null), and the README.
 - The trace, model, baseline version and judge do not change after they are frozen.
-- Every session ends with a line in `worklog.md`.
+- Every session ends with a line in `worklog.md`. Each experiment entry has three parts: **predicted** (before running), **changed**, **measured** (with the run_id).
 - If a lever shows nothing after one session, record the null result and move on.
 
 ## Laptop-pilot deviations (recorded 2026-12-09)
@@ -161,7 +198,11 @@ deliberate change, not drift. Results produced under them must name them in the 
 
 | Plan says | Laptop pilot does | Why |
 |---|---|---|
-| Energy: NVML total-energy counter, integrate `power.draw` at 10 Hz only if the counter is unavailable | Integrated 10 Hz instantaneous power is primary. The counter is recorded as a diagnostic only | Probed 2026-12-08: the counter is wrong on this RTX 4090 Laptop GPU (~172 W reported while the GPU drew ~4.7 W; ratio not constant). Re-check it on the H100 in Phase 6 |
+| Energy: NVML total-energy counter, integrate `power.draw` at 10 Hz only if the counter is unavailable | Integrated 10 Hz instantaneous power is primary. The counter is recorded as a diagnostic only | Probed 2026-12-08: the counter is wrong on this RTX 4090 Laptop GPU (~172 W reported while the GPU drew ~4.7 W; ratio not constant). Re-check it on the H100 in Phase 7 |
 | 3 repeats per run, mean and range | 3 repeats for the baseline and the final confirmed config. Single screening runs for lever sweeps and the autotune grid, marked `screen` | Fits the pilot into one day. A screening result is never reported as an improvement until `confirm` shows 3 passing repeats below the baseline range |
 | FP8 weights via llm-compressor | vLLM online dynamic FP8 (`--quantization fp8`), then FP8 KV cache | Saves time and disk on the laptop. An llm-compressor checkpoint is a follow-up if FP8 shows a win |
 | Prefill-only and decode-only clock experiments | Optional, run if time allows (`tune.sweep lever phase`) | Time. If skipped, the README says so |
+| One trace | Two traces of the same 200 questions. **Primary 1.5 req/s**, **secondary 3 req/s** (`workload.json`) | Rate chosen 2026-12-10, after both baselines and before any judged lever sweep (disclosed). The winner is re-checked at 3 req/s against its own baseline |
+| Judge energy tolerance unspecified | `ENERGY_TOL` = 1e-4, an accounting tolerance (not sensor accuracy); the judge ranks on its own integral | The busy-only cheat omits only ~0.07–0.12% on these traces (BASELINE_REVIEW #4) |
+| Kernel as a stretch goal | The kernel is central (Phase 5) | Mentor feedback 2026-12-10 |
+| vLLM version | 0.35.0, tag `v0.35.0` = commit `4cc0dd4cb95e7cbe783e2532778520cfda95b914`; x86_64 wheel sha256 `c1d271311e83a8272ef2b596f28f1145599dde26acdcc38046bb306fc762475b` | Released 2026-12-08; pinned and never upgraded |
