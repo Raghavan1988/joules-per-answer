@@ -194,7 +194,9 @@ This project could contribute an energy-aware acceptance criterion: whether an i
 
 Energy savings do not automatically produce the same percentage financial saving. Under fixed GPU-hour billing, lower watts without lower required GPU-hours may not reduce the immediate compute bill. Higher throughput, fewer replicas, or shorter execution can provide a more direct cost benefit. Report financial and energy effects separately, using actual deployment economics if evaluated.
 
-## Recommended next steps
+## Original recommended next steps — superseded in sequencing
+
+The kernel-first addendum below supersedes the sequencing in this section. The measurement and validation requirements remain applicable.
 
 1. Retain the measured baselines and revise the unsupported interpretations in baseline_report.md.
 2. Resolve chosen-trace/baseline routing and define the primary workload before freeze.
@@ -207,3 +209,94 @@ Energy savings do not automatically produce the same percentage financial saving
 A harness plus static tuning can make a strong engineering or replication project. A new integrated kernel or an explained interaction between kernel choice, frequency, and serving load could support a stronger research contribution. Whether that interaction is novel requires a more targeted literature comparison once the specific mechanism is identified.
 
 The evidence supports continuing the project. It does not yet establish an energy-saving result or a custom-kernel contribution.
+
+## Kernel-first research plan — mentor feedback and revised assessment
+
+Added 2026-12-10, following Raj's feedback and the subsequent discussion. This section supersedes the earlier recommendation to defer kernel development until after settings tuning. It records a proposed research strategy, not completed experiments or a guarantee of publication. It does not change the judge, frozen inputs, or implementation.
+
+### Central deliverable
+
+Raj approved the direction but made the Triton kernel central to the capstone. Settings savings are the reference result; the additional saving from the custom kernel is the headline contribution. His cited prior work reports clock-based decode-energy savings on H200 under vLLM eager execution, reinforcing that settings-only optimization is already established. [The Illusion of Power Capping in LLM Decode](https://arxiv.org/abs/2605.11999).
+
+The required comparison is:
+
+| Configuration | Purpose |
+|---|---|
+| A: Stock vLLM | Original baseline |
+| B: Best passing settings using existing implementations | Establish the settings-only improvement |
+| C: The same settings plus the custom Triton kernel | Isolate the kernel's incremental contribution |
+
+Let E_A, E_B, and E_C denote the mean whole-run joules per correct answer for those configurations. Report settings saving as `1 - E_B/E_A`, incremental kernel saving as `1 - E_C/E_B`, and combined saving as `1 - E_C/E_A`. Keep settings identical between B and C for this ablation. Report any subsequent joint retuning separately. Include joules per output token, numerical correctness, task quality, and latency alongside the primary metric.
+
+The mentor's deadlines are December 28 for the demo and December 31 for final code and worklog. Integrate early enough to leave time for repeated measurements and documentation.
+
+### Research question
+
+> How should decode-kernel implementation and GPU clock frequency be selected together to minimize energy under latency and correctness constraints?
+
+This is a candidate research question, not a claim that nobody has studied it. Novelty must be established against the closest papers and existing implementations after the specific operation and mechanism are identified.
+
+The objective is to make a defensible contribution more likely. A positive kernel result or publication cannot be made highly probable before profiling and prior-work comparison. Strong engineering evidence is more controllable than either outcome.
+
+### Next milestone: a profiling-backed kernel proposal
+
+Before committing to implementation, produce a proposal containing:
+
+- The actual backend and execution path used by the measured workload.
+- The operation's contribution to execution time and measured or modeled memory traffic, with model assumptions stated. Do not equate time share with energy share without evidence.
+- The redundant transfers, intermediate tensors, repeated work, or specialization opportunity to remove.
+- What existing implementations already do, and the specific remaining difference.
+- A plausible bound on end-to-end benefit and the cost of integration.
+- A falsifiable prediction and an experiment that could reject it.
+
+Inspect the existing backend before selecting FP8 KV dequantization as the contribution: the installed Triton attention implementation already contains FP8 dequantization logic, and the inspected baseline selected FlashAttention. Enabling FP8 KV is a settings change; an unused Triton implementation produces no inference benefit.
+
+Reject a target whose plausible full-workload contribution is too small or whose purported optimization already exists in the measured path. Narrow the scope to one meaningful operation rather than building a new inference engine.
+
+### Candidate screening and hypothesis
+
+Screen a small set of narrowly scoped opportunities, then select one based on measured headroom and integration feasibility. Possibilities include avoiding intermediate materialization, reusing data across grouped-query heads, or specializing an operation for the observed decode shapes. These are candidates, not established opportunities in this model.
+
+An example prediction is:
+
+> Eliminating repeated memory reads should make the improvement grow with context length, while retaining a benefit at lower clocks.
+
+Test the predicted relationship rather than only searching for a favorable configuration. Measure traffic where feasible, and distinguish direct measurements from analytical estimates. Reduced bytes do not guarantee reduced energy: occupancy, cache reuse, instruction count, and execution overhead can offset the benefit.
+
+### Evaluation that isolates the cause
+
+1. Establish kernel numerical correctness against the existing operation over representative and edge-case inputs.
+2. Measure isolated latency and energy with sufficiently long repeated execution to resolve sensor and timing noise; document the measurement boundary.
+3. Integrate into the real serving path and verify that it executes, including compatibility with the chosen graph/execution mode.
+4. Compare A, B, and C on matched workloads, retaining the frozen judge and raw evidence.
+5. Ablate individual implementation changes to identify which mechanism creates or removes the saving.
+6. Evaluate multiple clock settings, batch sizes, and context lengths to determine where the result holds.
+7. Confirm with repeated, interleaved baseline/candidate runs and report failures as well as wins.
+
+Profile now rather than completing a broad settings grid first. Use a bounded settings search to establish B while developing and integrating the kernel. The existing baseline work remains useful infrastructure for this sequence.
+
+### Separate discovery from evaluation
+
+Choose implementation details and tuning parameters using a declared discovery set. Evaluate the selected implementation on held-out shapes, questions, and arrival patterns. Predefine how quality and latency are assessed on those evaluation workloads; do not change thresholds after observing their results.
+
+Production-class GPU evaluation would strengthen external relevance, but is a separate experiment with its own qualified baseline. A laptop result does not imply the same gain on H100, H200, or B200 hardware.
+
+### Possible contributions and their limits
+
+| Finding | Potential contribution | Evidence required |
+|---|---|---|
+| The custom kernel reduces energy beyond tuned settings | An implementation improvement | Integrated measurements and an explained mechanism |
+| The best kernel differs across clocks, batch sizes, or context lengths | A selection rule or dispatch policy | Reproducible crossover behavior and held-out validation; include selection overhead |
+| Isolated kernel gains disappear in serving | An explained limit of the optimization | Ablations locating the integration overhead or small contribution |
+
+The last outcome is harder to turn into strong research and should be a fallback, not the intended result. Finding no benefit without explaining why is insufficient. Similarly, demonstrating a positive saving on one chosen trace is weaker than showing a predictable mechanism that transfers to held-out conditions.
+
+### What success would demonstrate
+
+The engineering upside is the ability to connect profiling, Triton implementation, numerical validation, engine integration, and useful-work energy measurement. The research upside is a specific finding about when an implementation or kernel/clock combination is efficient and why. Commercial relevance requires that benefit to survive comparison with an already optimized production stack.
+
+A small, repeatable incremental kernel saving with a causal explanation is more convincing for this capstone than attributing a large settings-only saving to the kernel. The next evidence needed is the profiling-backed proposal above, not another broad claim that inference tuning can save energy.
+
+### Worklog discipline
+
+For each experiment record: hypothesis, change, predicted effect, measured result, and interpretation. Preserve failed attempts and explain why a candidate was retained or rejected. This makes the final performance claim auditable and keeps exploratory decisions separate from held-out evaluation.
