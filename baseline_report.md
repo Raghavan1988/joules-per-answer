@@ -167,7 +167,7 @@ The judge recomputes accuracy, output length, latency (from the trace schedule) 
 | Room for clock lever | untested (Phase 0 J/token is preliminary) | untested; hypothesis: larger |
 | Run length | 75 s (~2.5 min per run) | 142 s (~3.5 min per run) |
 
-**Decision (2026-12-10, pending user sign-off before the freeze):** 1.5 req/s is the **primary** workload and 3 req/s
+**Decision (2026-12-10, approved by the user before the freeze):** 1.5 req/s is the **primary** workload and 3 req/s
 the **secondary** one, recorded in `workload.json`. The harness and tuner read both trace and baseline from there
 and refuse a mismatched pair. Disclosure: the rate was chosen **after** seeing both baselines and **before any judged
 lever sweep** (Phase 0 had already measured clock locks in a closed-loop probe). A lighter load makes the baseline
