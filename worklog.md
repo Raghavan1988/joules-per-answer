@@ -105,3 +105,5 @@ in the session. Run ids are given where a result file exists.
 **Open decision (user):** which rate to freeze. Recommendation: 1.5 req/s (partial load, where the levers have
 room), disclosing that it was chosen after seeing both baselines and before any lever was measured.
 **Next:** freeze the trace → Step 3 (judge cheats + freeze).
+
+- 2026-12-09 — Codex reviewed baseline_report.md against committed results, raw outputs/samples, and current harness/judge/tuner code. CPU tests and both baseline self-judgments passed. Recomputed baseline means: 47.111 J/correct for results/baseline.jsonl and 90.213 J/correct for results/baseline_r1.5.jsonl (the three run_ids in each file). Comments delivered in chat: distinguish power limiting from throughput saturation, qualify Phase 0 J/token due to mismatched windows, separate accounting tolerance from sensor accuracy, and route the selected trace/baseline consistently before freeze. No GPU run, source change, report edit, or freeze performed.
