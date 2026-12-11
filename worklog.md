@@ -120,3 +120,9 @@ room), disclosing that it was chosen after seeing both baselines and before any 
   **Predicted (estimate from Qwen3-4B config, not measured):** a bf16 decode step reads ~8.0 GB of weights vs ~0.2–0.5 GB of KV, so KV is ~3% of bytes at 1.5 req/s. An FP8-KV attention kernel is therefore capped at ~1.5%; the weight path is the likelier kernel target. To be checked by profiling.
   **Measured (CPU only):** pytest 134 passed, 1 skipped. Re-judged in memory with the new tolerance: all 6 baselines pass; all 6 busy-only claims fail energy_scope only. Baseline means unchanged: 90.213 (baseline_r1.5) / 47.111 (baseline) J/correct.
   **Next:** user sign-off on 1.5 req/s primary → Step 3 cheat runs → freeze with `--baseline results/baseline_r1.5.jsonl`.
+- 2026-12-10 — Added the mentor-driven kernel-first scope and research strategy to BASELINE_REVIEW.md, superseding its earlier settings-first sequencing. Documented the profiling proposal, incremental-kernel comparison, falsifiable hypotheses, ablations, and held-out evaluation. Documentation only; no new measurements or changes to source, judge, or experimental inputs.
+- 2026-12-10 — Merged Codex's kernel-first addendum (BASELINE_REVIEW.md) into plan.md and AGENTS.md. Docs only: no GPU run, no source or judge change.
+  - The headline is now an A/B/C ablation: kernel saving 1−E_C/E_B, with C keeping B's settings unchanged.
+  - Kernel profiling starts right after the freeze; the settings search is bounded.
+  - New proposal milestone (6a), and held-out sets declared before any kernel result (6b).
+  - Worklog entries now have five parts: hypothesis, change, predicted, measured, interpretation.
