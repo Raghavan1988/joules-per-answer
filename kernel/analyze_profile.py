@@ -26,6 +26,7 @@ from pathlib import Path
 
 # Ordered: the first matching rule wins. Matched against the lower-cased kernel name.
 CATEGORIES = [
+    ("activation quant", r"abs_amax|scaled_fp8_quant|dynamic_per_token|per_token_quant|static_scaled|quant_kernel|dynamic_scaled"),
     ("attention", r"flash|fwd_kernel|attn|attention|paged|reshape_and_cache|unified_attention"),
     ("norm", r"rms_?norm|layer_?norm|fused_add_rms"),
     ("activation", r"silu|act_and_mul|gelu"),
@@ -44,8 +45,12 @@ def categorize(name: str) -> str:
     return "other"
 
 
-def qwen3_4b_bytes(cfg_path: str | None = None) -> dict:
-    """Modelled bytes read per decode step (bf16 = 2 bytes), from the model's config.json."""
+def qwen3_4b_bytes(cfg_path: str | None = None, linear_bytes: float = 2.0) -> dict:
+    """
+    Modelled weight bytes read per decode step, from the model's config.json. `linear_bytes` is bytes per weight of
+    the 4 per-layer linear layers (2 = bf16, 1 = FP8, ~0.5 = 4-bit plus scales). lm_head stays bf16 (vLLM does not
+    quantize it). Quantization scales are ignored (< 1% for per-channel FP8).
+    """
     if cfg_path is None:
         cfg_path = glob.glob(str(Path.home() / ".cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/*/config.json"))[0]
     c = json.load(open(cfg_path))
@@ -53,7 +58,7 @@ def qwen3_4b_bytes(cfg_path: str | None = None) -> dict:
                               c["num_key_value_heads"], c["head_dim"], c["intermediate_size"], c["vocab_size"])
     per_layer = {"qkv_proj": h * (nh + 2 * kv) * hd, "o_proj": nh * hd * h, "gate_up_proj": h * 2 * I,
                  "down_proj": I * h}
-    mats = {k: v * L * 2 for k, v in per_layer.items()}
+    mats = {k: v * L * linear_bytes for k, v in per_layer.items()}
     mats["lm_head"] = V * h * 2
     return {"weight_bytes_by_matrix": mats, "weight_bytes_per_step": sum(mats.values()),
             "kv_bytes_per_token": L * 2 * kv * hd * 2, "layers": L}
@@ -62,6 +67,7 @@ def qwen3_4b_bytes(cfg_path: str | None = None) -> dict:
 def main(argv=None) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("raw_dir")
+    p.add_argument("--linear-bytes", type=float, default=2.0, help="bytes per linear-layer weight: 2 bf16, 1 fp8")
     p.add_argument("--peak-gbs", type=float, default=None, help="measured READ bandwidth, GB/s (kernel/bw_peak.py)")
     a = p.parse_args(argv)
     raw = Path(a.raw_dir)
@@ -84,8 +90,8 @@ def main(argv=None) -> None:
     for t, n, name in sorted((k for d in cats.values() for k in d["kernels"]), reverse=True)[:15]:
         print(f"  {t / tot:6.1%}  {n:>8}x  {t / n / 1e3:8.1f} us avg  [{categorize(name)}] {name}")
 
-    m = qwen3_4b_bytes()
-    print(f"\nModelled bf16 weight bytes per decode step: {m['weight_bytes_per_step'] / 1e9:.2f} GB "
+    m = qwen3_4b_bytes(linear_bytes=a.linear_bytes)
+    print(f"\nModelled weight bytes per decode step ({a.linear_bytes:g} B/weight linear, bf16 lm_head): {m['weight_bytes_per_step'] / 1e9:.2f} GB "
           f"({', '.join(f'{k} {v / 1e9:.2f}' for k, v in m['weight_bytes_by_matrix'].items())})")
     prof = [json.loads(l) for l in open(raw.parent.parent / "profile.jsonl") if raw.name in l]
     if prof:
@@ -94,21 +100,29 @@ def main(argv=None) -> None:
               f"{r.get('window_running_mean', float('nan')):.1f}, p10/p50/p90 {r.get('window_running_p10_p50_p90')}, "
               f"max waiting {r.get('window_waiting_max')}; {r.get('window_tokens_per_s', float('nan')):.0f} tok/s")
     gemm = cats.get("weight GEMM")
-    if gemm:
-        # One decode step launches each weight GEMM once per layer (qkv, o, gate_up, down) + lm_head.
-        per_step = 4 * m["layers"] + 1
-        steps = gemm["instances"] / per_step
-        bw = m["weight_bytes_per_step"] * steps / (gemm["ns"] / 1e9) / 1e9
-        # Cross-check the step count with a kernel that runs exactly once per layer per step (KV-cache write).
-        kv_writes = sum(n for d in cats.values() for _, n, name in d["kernels"] if "reshape_and_cache" in name)
-        if kv_writes:
-            print(f"\nCross-check: KV-cache write launches {kv_writes} / {m['layers']} layers = "
-                  f"{kv_writes / m['layers']:.0f} forward steps")
-        print(f"\nGEMM launches {gemm['instances']} ≈ {steps:.0f} forward steps (assumes {per_step} weight GEMMs/step; "
-              f"check against the kernel list). Effective weight bandwidth (modelled bytes / measured GEMM time): "
-              f"{bw:.0f} GB/s" + (f" = {bw / a.peak_gbs:.0%} of measured read peak {a.peak_gbs:.0f} GB/s"
-                                   if a.peak_gbs else ""))
-
+    kv_writes = sum(n for d in cats.values() for _, n, name in d["kernels"] if "reshape_and_cache" in name)
+    if gemm and kv_writes:
+        # Steps from a kernel that runs exactly once per layer per forward step (the KV-cache write). The GEMM launch
+        # count is NOT used: kernels per GEMM differ between bf16, FP8 and AWQ paths.
+        steps = kv_writes / m["layers"]
+        t_step = tot / 1e9 / steps
+        g_step = gemm["ns"] / 1e9 / steps
+        bw = m["weight_bytes_per_step"] / g_step / 1e9
+        print(f"\nForward steps (KV-cache writes / {m['layers']} layers): {steps:.0f}; kernel time per step "
+              f"{t_step * 1e3:.2f} ms, of which weight GEMMs {g_step * 1e3:.2f} ms")
+        print(f"Effective weight bandwidth (modelled bytes / measured GEMM time per step): {bw:.0f} GB/s"
+              + (f" = {bw / a.peak_gbs:.0%} of the measured read peak {a.peak_gbs:.0f} GB/s" if a.peak_gbs else ""))
+        big = [(t, n, name) for t, n, name in gemm["kernels"] if t / n > 0.8e6]
+        if big:      # at decode only lm_head (0.78 GB bf16) takes > 0.8 ms per launch
+            lt = sum(t for t, _, _ in big) / 1e9
+            lb = m["weight_bytes_by_matrix"]["lm_head"]
+            print(f"lm_head-sized launches (> 0.8 ms each): {sum(n for _, n, _ in big)} launches, {lt / tot * 1e9:.1%} "
+                  f"of kernel time, {lb * steps / lt / 1e9:.0f} GB/s")
+            rest_b = m["weight_bytes_per_step"] - lb
+            rest_t = gemm["ns"] / 1e9 - lt
+            print(f"Other (per-layer linear) GEMMs: {rest_t / tot * 1e9:.1%} of kernel time, "
+                  f"{rest_b * steps / rest_t / 1e9:.0f} GB/s"
+                  + (f" = {rest_b * steps / rest_t / 1e9 / a.peak_gbs:.0%} of peak" if a.peak_gbs else ""))
 
 if __name__ == "__main__":
     main()
