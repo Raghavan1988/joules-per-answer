@@ -35,7 +35,7 @@ from pathlib import Path
 
 from harness import gpu
 from harness.config import Config
-from harness.energy import Nvml, Sampler, write_samples_csv
+from harness.energy import Nvml, Sampler, integrate_power, write_samples_csv
 from harness.run import REPO, find_vllm_bin, start_server, stop_server, vllm_version, wait_healthy
 
 PORT = 8000
@@ -100,15 +100,22 @@ def first_reach(samples, t_from: float, target: float | None, prev_clock: float)
 
 
 def segment_stats(samples, t_a: float, t_b: float, tok_a: float, tok_b: float) -> dict:
-    seg = [s for s in samples if t_a + SETTLE_S <= s.t <= t_b]
-    if not seg:
+    """
+    Stats over EXACTLY [t_a, t_b] (review BASELINE_REVIEW #2): energy is the power integral over that interval and the
+    token count is the counter difference read at its two ends, so J/token compares like with like. The caller puts
+    t_a after the settle time and reads each token counter immediately after taking its timestamp.
+    """
+    seg = [s for s in samples if t_a <= s.t <= t_b]
+    if not seg or t_b <= t_a:
         return {}
-    p = sum(s.power_w for s in seg) / len(seg)
-    tok_s = (tok_b - tok_a) / (t_b - t_a)
+    energy_j = integrate_power(samples, t_a, t_b)
+    p = energy_j / (t_b - t_a)
+    tokens = tok_b - tok_a
     return {"mean_power_w": p, "mean_clock_mhz": sum(s.clock_mhz for s in seg) / len(seg),
             "min_power_w": min(s.power_w for s in seg), "max_power_w": max(s.power_w for s in seg),
-            "max_temp_c": max(s.temp_c for s in seg), "tokens_per_s": tok_s,
-            "j_per_token": p / tok_s if tok_s > 0 else None, "n_samples": len(seg)}
+            "max_temp_c": max(s.temp_c for s in seg), "measure_s": t_b - t_a, "energy_j": energy_j,
+            "tokens": tokens, "tokens_per_s": tokens / (t_b - t_a),
+            "j_per_token": energy_j / tokens if tokens > 0 else None, "n_samples": len(seg)}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -146,11 +153,17 @@ def main() -> None:
                 elif mhz is not None:
                     gpu.lock_clocks(mhz)
                 t_done = time.monotonic()
+                log(f"{name}: command took {t_done - t_issue:.2f}s; settling {SETTLE_S:.0f}s, measuring "
+                    f"{SEGMENT_S - SETTLE_S:.0f}s")
+                time.sleep(max(0.0, t_issue + SETTLE_S - time.monotonic()))
+                t_a = time.monotonic()
+                tok_a = generated_tokens()                   # read right after the timestamp it belongs to
+                time.sleep(max(0.0, t_issue + SEGMENT_S - time.monotonic()))
+                t_b = time.monotonic()
+                tok_b = generated_tokens()
                 changes.append({"step": name, "target_mhz": mhz, "t_issue": t_issue, "cmd_s": t_done - t_issue,
-                                "tokens_at_start": generated_tokens()})
-                log(f"{name}: command took {t_done - t_issue:.2f}s; running {SEGMENT_S:.0f}s")
-                time.sleep(SEGMENT_S)
-            end_t, end_tok = time.monotonic(), generated_tokens()
+                                "t_measure_start": t_a, "t_measure_end": t_b, "tokens_start": tok_a,
+                                "tokens_end": tok_b})
         finally:
             stop_load.set()
             try:
@@ -165,9 +178,7 @@ def main() -> None:
     # ---- analysis ----------------------------------------------------------------------------------------------------
     prev_clock = None
     for i, c in enumerate(changes):
-        t_b = changes[i + 1]["t_issue"] if i + 1 < len(changes) else end_t
-        tok_b = changes[i + 1]["tokens_at_start"] if i + 1 < len(changes) else end_tok
-        c.update(segment_stats(samples, c["t_issue"], t_b, c["tokens_at_start"], tok_b))
+        c.update(segment_stats(samples, c["t_measure_start"], c["t_measure_end"], c["tokens_start"], c["tokens_end"]))
         if c["step"] != "default" and prev_clock:
             c["clock_change_latency_s"] = first_reach(samples, c["t_issue"], c["target_mhz"], prev_clock)
         prev_clock = c.get("mean_clock_mhz", prev_clock)
