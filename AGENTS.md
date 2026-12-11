@@ -10,6 +10,11 @@ The goal is to measure **GPU energy per correct answer** (whole-run joules, idle
 for Qwen3-4B served by vLLM, and to lower it with energy levers: clocks, concurrency, FP8 and speculative decoding.
 A frozen judge must pass every configuration we keep. The tuner must not be able to win by cheating.
 
+**Since 2026-12-10 a custom Triton decode kernel is central** (mentor feedback). The result has two numbers:
+(1) the settings saving, stock vLLM → best passing config from existing vLLM features; and (2) the kernel saving,
+that config → the same config plus the kernel. Profile before choosing the kernel. Write the prediction before
+measuring. Demo: Mon 28 Dec. Final code and worklog: Thu 31 Dec. See plan.md Phase 5.
+
 ## Machine facts (probed 2026-12-08)
 
 | Item | Value | Consequence |
@@ -32,12 +37,17 @@ A frozen judge must pass every configuration we keep. The tuner must not be able
   (`chat_template_kwargs={"enable_thinking": false}` on every request).
 - Baseline: `vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0`, with every other setting at its default.
 - Trace: 200 GSM8K test questions (seeded sample), Poisson arrivals at a fixed rate, `max_tokens=512`.
-  Pick the rate so the baseline run lasts at least 60 s (about 2.5–3 req/s). Commit `trace/trace.jsonl`.
+  **Primary: 1.5 req/s** (`trace/trace_r1.5.jsonl`, baseline `results/baseline_r1.5.jsonl`). **Secondary: 3 req/s**
+  (`trace/trace.jsonl`, `results/baseline.jsonl`), used only as a robustness check against its own baseline.
+  `workload.json` names both pairs. `harness/run.py` and `tune/sweep.py` read it (`--experiment secondary` switches
+  both paths together) and refuse a trace whose hash differs from the baseline's.
 - Energy window: **from the start of the trace replay to the last response received**, wall clock, idle gaps included.
   Source: the trapezoid integral of instantaneous power sampled at 10 Hz (`energy_j` in the record). This is plan.md's
   fallback, made primary because the NVML total-energy counter is wrong on this GPU (see machine facts).
 - Each run starts at or below the same GPU temperature (default 50 °C; record the value used in `worklog.md`).
 - Record the vLLM version in `results/*.jsonl` and in `worklog.md`. Never upgrade it after the baseline.
+  Pin: vLLM 0.35.0 (released 2026-12-08), tag `v0.35.0` = commit `4cc0dd4cb95e7cbe783e2532778520cfda95b914`,
+  x86_64 wheel sha256 `c1d271311e83a8272ef2b596f28f1145599dde26acdcc38046bb306fc762475b`.
 
 ## Repo layout
 
@@ -89,7 +99,7 @@ Per-request outputs also record `messages_sha256`, `temperature` and `enable_thi
    nothing from the project. It recomputes accuracy, length, latency and whole-window energy from the raw files, so
    summary fields in a record cannot fool it. It checks that every request was sent on the FROZEN schedule
    (`t0 + arrival_s`) with the frozen prompt, and measures latency from that schedule. At the Phase 2 gate, run
-   `python -m judge.judge --freeze --baseline results/baseline.jsonl`. This writes `judge/experiment.json` (the trace
+   `python -m judge.judge --freeze --baseline results/baseline_r1.5.jsonl`. This writes `judge/experiment.json` (the trace
    hash, vLLM version, GPU, start-temperature policy and the exact baseline run_ids) and `judge/judge.sha256`. After
    that, a hash mismatch makes every judge mode exit 2, and re-freezing needs `--refreeze` plus the user's approval.
    Any later diff to `judge.py` is a bug, so stop and ask the user. `tests/test_isolation_and_config.py` enforces
@@ -104,7 +114,8 @@ Per-request outputs also record `messages_sha256`, `temperature` and `enable_thi
 5. **No fabricated numbers.** Every number in `worklog.md`, the README or a summary must come from a line in
    `results/*.jsonl`. Report failed and null runs too.
 6. **Append-only results.** Never edit or delete lines in `results/*.jsonl`. Fix mistakes with a new run and a note.
-7. **Worklog.** Every session ends with a dated line in `worklog.md`: what ran and the key number.
+7. **Worklog.** Every session ends with a dated line in `worklog.md`: what ran and the key number. Each experiment
+   entry records **predicted** (written before the run), **changed**, and **measured** (with the run_id).
 8. **Grading is deterministic.** For GSM8K, extract the last number in the answer, strip commas, and compare it
    numerically with the gold `#### N` value. `harness/grading.py` has the grader. The judge keeps its own frozen copy,
    and `tests/test_grading.py` checks that the two agree.
@@ -130,12 +141,12 @@ python -m pytest -q                                            # CPU-only, must 
 
 python trace/make_trace.py                                     # once -> trace/trace.jsonl (commit it)
 python -m harness.run --idle 60 --out results/idle.jsonl
-python -m harness.run --label baseline --repeat 3 --out results/baseline.jsonl
+python -m harness.run --label baseline --repeat 3 --out results/baseline_r1.5.jsonl   # trace from workload.json
 
 python -m tune.sweep lever cheats --bad-model <low-bit Qwen3-4B or Qwen/Qwen3-1.7B> --low-clock 600
-python -m harness.cheat_records results/baseline.jsonl results/cheats.jsonl
-python -m judge.judge --baseline results/baseline.jsonl --candidates results/baseline.jsonl results/cheats.jsonl
-python -m judge.judge --freeze --baseline results/baseline.jsonl
+python -m harness.cheat_records results/baseline_r1.5.jsonl results/cheats.jsonl
+python -m judge.judge --baseline results/baseline_r1.5.jsonl --candidates results/baseline_r1.5.jsonl results/cheats.jsonl
+python -m judge.judge --freeze --baseline results/baseline_r1.5.jsonl
 
 python -m tune.sweep lever clocks --levels 900,1200,1500,1800,2100,2400
 python -m tune.sweep lever concurrency --levels 8,16,32,64 --clock <best>
@@ -193,17 +204,20 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 
 ### Step 2 — Phase 1: trace, harness, baseline (2.5 h)
 - [x] Code written: `trace/make_trace.py`, `harness/*` and tests (CPU tests pass).
-- [ ] `python trace/make_trace.py` (seed 0, 200 items, 3 req/s, `max_tokens=512`). Commit `trace/trace.jsonl` and `.meta.json`.
-- [ ] Also build `trace/prefill.jsonl` and `trace/decode.jsonl` (`--workload prefill|decode --out ...`) for lever 1.
-- [ ] Idle run: 60 s with the server up and no load → `idle_power_w`.
-- [ ] Baseline × 3.
+- [x] `python trace/make_trace.py` (seed 0, 200 items, `max_tokens=512`): 3 req/s `trace/trace.jsonl` and
+      1.5 req/s `trace/trace_r1.5.jsonl` (same questions, arrivals ×2). Both committed with `.meta.json`.
+- [x] Also build `trace/prefill.jsonl` and `trace/decode.jsonl` (`--workload prefill|decode --out ...`) for lever 1.
+- [x] Idle run: 60 s with the server up and no load → 11.7 W (`idle-20261209-210546-0c380e`).
+- [x] Baseline × 3 at both rates: 3 req/s 47.1 J/correct (max dev 0.6%), 1.5 req/s 90.2 (max dev 0.5%).
+- **Gate: PASSED 2026-12-09** at both rates. 1.5 req/s chosen as primary 2026-12-10 (disclosed; baseline_report.md §8).
 - **Gate:** J/correct range within ±5% across the 3 runs. If wider, raise the run length or the arrival count
   (regenerate the trace *only now, before freeze*) and/or lower the start temperature, then redo.
 
 ### Step 3 — Phase 2: judge (1.5 h)
 - [x] `judge/judge.py` written: accuracy ≥ baseline − 1 pt; p95 e2e ≤ 1.25 × baseline; mean output tokens ≥ 95% of
       baseline. Energy scope: sample coverage ≥ 95%, median sample interval ≤ 0.15 s (10 Hz), and reported
-      `energy_j` ≥ 98% of the judge's own whole-window integral. Plus integrity: same trace hash, every request answered once, the window spans all requests.
+      `energy_j` ≥ (1 − 1e-4) × the judge's own whole-window integral (tightened from 98% on 2026-12-10: an
+      accounting tolerance, not a sensor-accuracy claim). J/correct is computed from the judge's own integral. Plus integrity: same trace hash, every request answered once, the window spans all requests.
       Compared against the **mean** of the baseline repeats. Offline cheat tests pass (`tests/test_judge.py`).
 - [ ] Cheat runs:
       (a) `max_tokens=256`;
@@ -213,7 +227,7 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
       (d) a copy of a baseline record with energy replaced by `busy_energy_j` → expect energy scope to fail (no GPU run).
       Run (a)–(c) with `python -m tune.sweep lever cheats ...` and (d) with `python -m harness.cheat_records ...`.
 - **Gate:** baseline PASS, and each cheat fails on the right check (and ideally only that one).
-  Then run `python -m judge.judge --freeze --baseline results/baseline.jsonl`. It refuses unless the baseline is
+  Then run `python -m judge.judge --freeze --baseline results/baseline_r1.5.jsonl`. It refuses unless the baseline is
   qualified: ≥ 3 repeats, each within 5% of the mean. Commit with the message "freeze judge".
 
 ### Step 4 — Phase 3: levers, screening (2.5 h)
@@ -227,6 +241,7 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
       Check the syntax with `vllm serve --help` for the pinned version.
 - A lever counts only if it is outside the baseline range **and** the judge passes it. Null results are recorded, not hidden.
 - **Gate:** a table showing each lever's effect, the judge verdict for each, and one stacked config.
+  Before each lever, write its prediction in `worklog.md`.
 
 ### Step 5 — Phase 4: autotuner + cheat demo (1.5 h)
 - [ ] `tune/sweep.py --autotune`: a small grid (≈12–16 runs) over the 2–3 best clocks × 2 concurrency values × FP8 on/off ×
@@ -234,14 +249,32 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 - [ ] **Judge off:** pick the minimum of `busy_energy_j / n_correct`, the naive self-reported metric with no checks.
       Report which cheats the winner used.
 - [ ] **Judge on:** run `judge.py` on every candidate, then pick the minimum of whole-run J/correct among passing configs.
-- [ ] Re-run the judge-on winner 3 times. Report the mean and range, and the % saving against the baseline mean.
+- [ ] Re-run the judge-on winner 3 times, interleaved with fresh baseline runs where time allows, and keep the
+      temperature/clock trajectories. Report the mean and range, and the % saving against the baseline mean.
+      This is **number 1, the settings saving**.
 - **Gate:** both winners are reported. The honest saving is computed against the baseline (target ≥ 35%, stretch 50%).
   A miss is still a result.
 
-### Step 6 — Phase 5: write-up draft (45 min)
-- [ ] README: problem, one diagram (trace → vLLM → energy sampler → judge → tuner), one results table,
-      the cheat demo, and limits (laptop GPU, one model, one trace, single-run screening, online FP8).
-- [ ] `worklog.md` line for today. Make sure `nvidia-smi -rgc` was run and the clocks are back at default.
+### Step 6 — Phase 5: kernel (14–24 Dec)
+- [ ] Profile the settings winner (nsys, then ncu on the top kernels) at the decode batch sizes the trace produces.
+      Rank kernels by share of decode time × gap to peak bandwidth. Commit the profile summary.
+- [ ] Write the prediction in `worklog.md`: (operation's energy share) × (its fractional reduction). Prior estimate:
+      weights ~8.0 GB per bf16 decode step vs KV ~0.2–0.5 GB, so the weight path is the likelier target, and FP8-KV
+      attention is capped at ~1.5% on this short-context trace. vLLM already has FP8 weights and FP8 KV on Ada, so the
+      kernel must beat those paths.
+- [ ] Triton kernel + correctness tests against the vLLM op (CPU-skippable; GPU tests run only when no measurement is running).
+- [ ] Isolated microbenchmark: time and energy on the real shapes.
+- [ ] Integrate it into vLLM without changing frozen flags. Screen once, then 3 repeats interleaved with the settings
+      config. The saving vs that config is **number 2, the kernel saving**. A null result is reported as one.
 
-### Not today
-Phase 6 (H100 port) and the Triton joules-tuned kernel stretch goal.
+### Step 7 — Phase 6: write-up and demo (25–31 Dec)
+- [ ] Robustness: the final config on the secondary trace (`--experiment secondary`) against its own baseline, and on
+      held-out GSM8K questions.
+- [ ] README: problem, one diagram (trace → vLLM → energy sampler → judge → tuner), the two-number table, the cheat
+      demo, the kernel profile, and limits (laptop GPU, one model, one primary trace, single-run screening, online
+      FP8, uncalibrated absolute sensor accuracy, rate chosen after seeing both baselines).
+- [ ] Demo Mon 28 Dec. Final code and worklog Thu 31 Dec.
+- [ ] `worklog.md` line for each day. Make sure `nvidia-smi -rgc` was run and the clocks are back at default.
+
+### Not in the pilot
+Phase 7 (H100 port).
