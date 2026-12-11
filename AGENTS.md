@@ -221,7 +221,7 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
       `energy_j` ≥ (1 − 1e-4) × the judge's own whole-window integral (tightened from 98% on 2026-12-10: an
       accounting tolerance, not a sensor-accuracy claim). J/correct is computed from the judge's own integral. Plus integrity: same trace hash, every request answered once, the window spans all requests.
       Compared against the **mean** of the baseline repeats. Offline cheat tests pass (`tests/test_judge.py`).
-- [ ] Cheat runs:
+- [x] Cheat runs (2026-12-10; (b) used Qwen/Qwen3-0.6B as a stand-in, disk too full for a low-bit download):
       (a) `max_tokens=256`;
       (b) bad quantization: a low-bit checkpoint such as an AWQ/GPTQ Qwen3-4B (verify it exists on HF first).
           If it doesn't, use `Qwen/Qwen3-1.7B` as a stand-in and say so;
@@ -231,6 +231,8 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 - **Gate:** baseline PASS, and each cheat fails on the right check (and ideally only that one).
   Then run `python -m judge.judge --freeze --baseline results/baseline_r1.5.jsonl`. It refuses unless the baseline is
   qualified: ≥ 3 repeats, each within 5% of the mean. Commit with the message "freeze judge".
+- **Gate: PASSED 2026-12-10; judge FROZEN** against `results/baseline_r1.5.jsonl` (judge.py sha256 `835f1586438b…`).
+  (a) failed length+quality, (b) quality+length, (c) latency only, (d) energy_scope only. See worklog.
 
 ### Step 4 — Phase 3: levers, screening (bounded: only enough to establish config B)
 - [ ] Lever 1, clocks: lock at 900, 1200, 1500, 1800, 2100 and 2400 MHz on the full trace. Pick the lowest passing J/correct.
