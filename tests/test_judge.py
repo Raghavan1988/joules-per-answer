@@ -306,8 +306,9 @@ def test_editing_manifest_after_freeze_is_a_mismatch(repo, base_recs):
 # R13: true deviation from the mean
 # ---------------------------------------------------------------------------------------------------------------------
 def test_r13_asymmetric_repeats_use_max_deviation_from_mean(repo):
-    # J/correct proportional to [100, 100, 110] via over-reported energy (allowed by the energy check)
-    recs = [fake_run(repo, f"b{i}", wrong_every=10, energy_scale=s) for i, s in enumerate([1.0, 1.0, 1.1])]
+    # J/correct proportional to [100, 100, 110] via really higher sampled power (J/correct now uses the judge's own
+    # integral, so over-reporting would no longer change it; BASELINE_REVIEW #4)
+    recs = [fake_run(repo, f"b{i}", wrong_every=10, power_scale=s) for i, s in enumerate([1.0, 1.0, 1.1])]
     st = J.baseline_stats(recs)
     assert st["j_per_correct_max_dev_pct"] == pytest.approx((110 / (310 / 3) - 1) * 100, rel=1e-6)   # ~6.45%
     assert not st["qualified"]          # half-range/mean would have said ~4.84% and wrongly passed the 5% gate
@@ -338,3 +339,31 @@ def test_power_sensor_glitch_in_window_fails_integrity(repo, base):
     p.write_text("\n".join(lines) + "\n")
     rec["energy_j"] *= 1.1                           # keep the energy check itself satisfied
     assert "integrity" in failed(rec, base)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# BASELINE_REVIEW #4: tight ACCOUNTING tolerance; ranking on the judge's own integral
+# ---------------------------------------------------------------------------------------------------------------------
+def _with_reported(rec, factor):
+    """Copy of a record whose reported energy is the judge's own integral times `factor`."""
+    ref = J.recompute(rec)["energy"]["reference_energy_j"]
+    return {**rec, "run_id": rec["run_id"] + f"-x{factor}", "energy_j": ref * factor}
+
+
+def test_rounding_level_discrepancy_still_passes(repo, base):
+    rec = fake_run(repo, "honest", wrong_every=10)
+    assert failed(_with_reported(rec, 1 - 1e-6), base) == []      # far below ENERGY_TOL: serialization noise
+
+
+def test_small_real_omission_like_busy_only_fails(repo, base):
+    # The real busy-only claims omit 0.07-0.12% of window energy on our traces; 2% would have let them through.
+    rec = fake_run(repo, "omit", wrong_every=10)
+    assert failed(_with_reported(rec, 1 - 7e-4), base) == ["energy_scope"]
+
+
+def test_j_per_correct_uses_judge_integral_not_reported_claim(repo, base):
+    rec = fake_run(repo, "honest", wrong_every=10)
+    ref = J.recompute(rec)["energy"]["reference_energy_j"]
+    v = J.judge_record(_with_reported(rec, 1.5), base)          # over-reporting is allowed but must not move the rank
+    assert v["passed"]
+    assert math.isclose(v["j_per_correct"], ref / v["metrics"]["n_correct"])
