@@ -15,12 +15,17 @@ Developed and tested on a laptop RTX 4090.
 4. A demonstration of the optimiser cheating with the judge off, and being caught with it on.
 5. **A custom Triton decode kernel, judged end to end** (Phase 5, central since 2026-12-10). Its contribution is the saving it adds *on top of* the best configuration built from vLLM's existing features.
 
-**Headline: two numbers** (mentor feedback 2026-12-10, "the second number is the first"):
+**Headline: three configurations, three numbers** (mentor feedback 2026-12-10, "the second number is the first"; BASELINE_REVIEW kernel-first addendum):
 
-1. *Settings saving:* stock vLLM → best judge-passing config using existing vLLM features (clocks, concurrency, FP8, speculation).
-2. *Kernel saving:* that config → the same config plus the custom kernel. Only this comparison isolates the kernel.
+| Config | What it is |
+|---|---|
+| A | Stock vLLM (the frozen baseline) |
+| B | Best judge-passing settings using existing vLLM implementations (clocks, concurrency, FP8, speculation) |
+| C | B's settings **unchanged** plus the custom Triton kernel |
 
-Joules per correct answer is primary; joules per output token is reported alongside.
+With E = mean whole-run J/correct: settings saving `1 − E_B/E_A`; **kernel saving `1 − E_C/E_B` (the headline)**; combined `1 − E_C/E_A`. Settings stay identical between B and C. Any joint retuning after adding the kernel is reported separately. J/correct is primary; J/output-token, numerical correctness, quality and latency are reported alongside.
+
+**Candidate research question** (not a novelty claim; to be checked against the closest papers once the mechanism is known): *how should the decode-kernel implementation and the GPU clock be chosen together to minimise energy under latency and correctness constraints?*
 
 **Metric.** Joules per correct answer = whole-run GPU energy (idle included) ÷ number of answers the judge marks correct.
 
@@ -136,6 +141,8 @@ One results line per run. A change counts only if it beats the baseline range fr
 
 **Gate:** a table of each lever's individual effect and the best stacked configuration.
 
+**Bounded since 2026-12-10:** do only enough of Phases 3–4 to establish config B. Kernel profiling starts right after the judge freeze, not after a broad settings grid.
+
 ### Phase 4: Autotuner and cheat demo (1–2 days)
 
 - Simple search (grid or greedy) over clocks, concurrency, FP8 on/off, speculative decoding on/off, plus two "cheat" knobs: `max_tokens` and quantization level.
@@ -143,25 +150,47 @@ One results line per run. A change counts only if it beats the baseline range fr
 
 **Gate:** two results. Judge off: the tuner's "best" config and which cheats it used. Judge on: the best honest config and its saving against baseline.
 
-### Phase 5: Kernel (central; 14–24 Dec)
+### Phase 5: Kernel (central; starts right after the judge freeze, integrated by ~24 Dec)
 
-Decode is memory-bound, so energy follows bytes moved. The kernel's job is to move fewer bytes (or to move them more efficiently) than vLLM already does in the settings config.
+Decode is memory-bound, so energy tends to follow bytes moved. Fewer bytes do not guarantee less energy, though: occupancy, cache reuse, instruction count and overhead can offset it.
 
-1. **Profile first** (nsys + ncu) the best passing settings config, at the decode batch sizes the trace actually produces. Rank kernels by their share of decode time and their achieved bandwidth vs the GPU's peak. The target is the kernel with the largest (share × gap).
-2. **Write the prediction in `worklog.md` before writing code.** Whole-trace reduction ≈ that operation's share of energy × its fractional reduction.
-   - *Prior estimate (from the Qwen3-4B config, not yet measured):* a bf16 decode step reads ~8.0 GB of weights but only ~0.2–0.5 GB of KV cache (144 KiB/token at ~236 tokens of context). KV is ~3% of bytes at 1.5 req/s.
-   - An FP8-KV attention kernel is therefore capped at ~1.5% here. The weight path (FP8 weight GEMV/GEMM at small batch, fused dequant, fused gate/up + SiLU) is the likelier target.
-   - vLLM already ships FP8 weights and FP8 KV on Ada, so the kernel must beat those paths, not bf16.
-3. **Validate in order:** numerical correctness vs the vLLM op (tolerance stated); speed and isolated energy on representative shapes; then integrated whole-trace energy through the harness and the frozen judge.
-4. **Decisive experiment:** stock vLLM → best passing settings config → settings config + kernel. 3 repeats each, interleaved.
-5. Optional: autotune the kernel's tile parameters with measured energy, not time, as the objective.
+**5a. Profiling-backed kernel proposal (next milestone; no kernel code before it).** It must state:
 
-**Gate:** the kernel's integrated saving (or a null result) against the settings config, with the judge verdict and an explanation of the mechanism.
+- the backend and execution path the measured workload actually uses (FA2 + CUDA graphs at baseline). An unused Triton path gives no inference benefit. Enabling FP8 KV is a settings change, not a kernel;
+- the operation's share of execution time and its measured or modelled memory traffic, with assumptions stated. Time share is not energy share without evidence;
+- the redundant transfers, intermediate tensors, repeated work or shape specialization to remove;
+- what vLLM's existing implementations already do, and the specific remaining difference;
+- a plausible bound on the end-to-end benefit (≈ the operation's energy share × its fractional reduction) and the integration cost;
+- a falsifiable prediction and the experiment that could reject it. Example: "removing repeated reads makes the gain grow with context length and persist at lower clocks."
+
+Prior estimate from the Qwen3-4B config (not measured): a bf16 decode step reads ~8.0 GB of weights but only ~0.2–0.5 GB of KV (144 KiB/token at ~236 tokens of context), so KV is ~3% of bytes at 1.5 req/s. An FP8-KV attention kernel is therefore capped at ~1.5% on this trace. Candidates to screen: the weight path at small batch (fused dequant, fused gate/up + SiLU), GQA head data reuse, avoiding intermediate tensors, shape specialization for the observed decode shapes. Pick **one** operation; reject targets that are too small or already optimized in the measured path.
+
+**5b. Evaluation that isolates the cause.**
+
+1. Numerical correctness vs the existing op, on representative and edge-case inputs (tolerance stated).
+2. Isolated latency and energy, repeated long enough to resolve sensor and timing noise; measurement boundary documented.
+3. Integrate into the real serving path; verify that it actually executes, including under CUDA graphs / the chosen execution mode.
+4. Compare A, B and C on matched workloads with the frozen judge and raw evidence.
+5. Ablate the individual changes to show which mechanism creates (or removes) the saving.
+6. Vary clocks, batch sizes and context lengths to find where the result holds (this is where the research question lives).
+7. Confirm with 3 repeated, interleaved B/C runs; report failures as well as wins.
+
+Optional: tune the kernel's tile parameters with measured energy, not time, as the objective.
+
+**5c. Discovery vs evaluation.** Implementation details and tuning are chosen on a declared **discovery set**: the primary trace and the profiled shapes. The chosen implementation is then evaluated on held-out shapes, held-out GSM8K questions and the secondary arrival pattern. The held-out sets and how quality and latency are judged on them are fixed **before** any kernel result is seen. Thresholds never change after seeing results.
+
+**Gate:** E_C vs E_B (positive or null), the judge verdict, the ablation, and the mechanism.
+
+| Finding | Possible contribution | Evidence required |
+|---|---|---|
+| The kernel cuts energy beyond tuned settings | An implementation improvement | Integrated measurements + an explained mechanism |
+| The best kernel differs across clocks, batch sizes or context lengths | A selection rule / dispatch policy | Reproducible crossover + held-out validation, including selection overhead |
+| Isolated gains vanish in serving | An explained limit (fallback only) | Ablations locating the overhead or the small share |
 
 ### Phase 6: Write-up and demo (25–31 Dec)
 
-- README: the problem, one diagram, the two-number results table, the cheat demo, the kernel profile, limits (laptop GPU, one model, one primary trace, single-run screening, online FP8, uncalibrated absolute sensor accuracy).
-- Robustness: the final config on the secondary (3 req/s) trace against its own baseline, and on held-out GSM8K questions.
+- README: the problem, one diagram, the A/B/C results table, the cheat demo, the kernel profile, limits (laptop GPU, one model, one primary trace, single-run screening, online FP8, uncalibrated absolute sensor accuracy).
+- Robustness (the 5c evaluation sets): the final configs on the secondary (3 req/s) trace against its own baseline, on held-out GSM8K questions, and on held-out shapes.
 - Demo 28 Dec; final code and worklog 31 Dec.
 
 ### Phase 7 (after the pilot): port to H100
@@ -188,7 +217,7 @@ ML.ENERGY Benchmark (NeurIPS D&B 2025); DynamoLLM (HPCA 2025); throttLL'eM (arXi
 
 - "Done" is the Phase 4 gate, the Phase 5 kernel result (positive or null), and the README.
 - The trace, model, baseline version and judge do not change after they are frozen.
-- Every session ends with a line in `worklog.md`. Each experiment entry has three parts: **predicted** (before running), **changed**, **measured** (with the run_id).
+- Every session ends with a line in `worklog.md`. Each experiment entry has five parts: **hypothesis**, **change**, **predicted effect** (written before running), **measured result** (with the run_id), **interpretation**. Failed attempts are kept, with why a candidate was retained or rejected.
 - If a lever shows nothing after one session, record the null result and move on.
 
 ## Laptop-pilot deviations (recorded 2026-12-09)
