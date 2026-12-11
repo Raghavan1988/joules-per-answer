@@ -10,10 +10,11 @@ The goal is to measure **GPU energy per correct answer** (whole-run joules, idle
 for Qwen3-4B served by vLLM, and to lower it with energy levers: clocks, concurrency, FP8 and speculative decoding.
 A frozen judge must pass every configuration we keep. The tuner must not be able to win by cheating.
 
-**Since 2026-12-10 a custom Triton decode kernel is central** (mentor feedback). The result has two numbers:
-(1) the settings saving, stock vLLM → best passing config from existing vLLM features; and (2) the kernel saving,
-that config → the same config plus the kernel. Profile before choosing the kernel. Write the prediction before
-measuring. Demo: Mon 28 Dec. Final code and worklog: Thu 31 Dec. See plan.md Phase 5.
+**Since 2026-12-10 a custom Triton decode kernel is central** (mentor feedback + BASELINE_REVIEW addendum).
+The configs are A = stock vLLM, B = best passing settings from existing vLLM features, and C = B unchanged + kernel.
+The headline is the kernel saving `1 − E_C/E_B`; settings `1 − E_B/E_A` and combined `1 − E_C/E_A` are reported
+too. Profile right after the judge freeze, write the kernel proposal before writing any kernel code, and keep the
+settings search bounded. Demo: Mon 28 Dec. Final code and worklog: Thu 31 Dec. See plan.md Phase 5.
 
 ## Machine facts (probed 2026-12-08)
 
@@ -115,7 +116,8 @@ Per-request outputs also record `messages_sha256`, `temperature` and `enable_thi
    `results/*.jsonl`. Report failed and null runs too.
 6. **Append-only results.** Never edit or delete lines in `results/*.jsonl`. Fix mistakes with a new run and a note.
 7. **Worklog.** Every session ends with a dated line in `worklog.md`: what ran and the key number. Each experiment
-   entry records **predicted** (written before the run), **changed**, and **measured** (with the run_id).
+   entry records **hypothesis, change, predicted effect** (written before the run), **measured result** (run_id) and
+   **interpretation**. Keep failed attempts and say why a candidate was kept or rejected.
 8. **Grading is deterministic.** For GSM8K, extract the last number in the answer, strip commas, and compare it
    numerically with the gold `#### N` value. `harness/grading.py` has the grader. The judge keeps its own frozen copy,
    and `tests/test_grading.py` checks that the two agree.
@@ -230,7 +232,7 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
   Then run `python -m judge.judge --freeze --baseline results/baseline_r1.5.jsonl`. It refuses unless the baseline is
   qualified: ≥ 3 repeats, each within 5% of the mean. Commit with the message "freeze judge".
 
-### Step 4 — Phase 3: levers, screening (2.5 h)
+### Step 4 — Phase 3: levers, screening (bounded: only enough to establish config B)
 - [ ] Lever 1, clocks: lock at 900, 1200, 1500, 1800, 2100 and 2400 MHz on the full trace. Pick the lowest passing J/correct.
       Optional if time allows: prefill-only (long prompts, `max_tokens=1`) and decode-only (short prompts, 512 tokens)
       at 3 clock levels, to show that the best clock depends on the phase.
@@ -251,26 +253,38 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 - [ ] **Judge on:** run `judge.py` on every candidate, then pick the minimum of whole-run J/correct among passing configs.
 - [ ] Re-run the judge-on winner 3 times, interleaved with fresh baseline runs where time allows, and keep the
       temperature/clock trajectories. Report the mean and range, and the % saving against the baseline mean.
-      This is **number 1, the settings saving**.
+      This is config **B**; `1 − E_B/E_A` is the settings saving.
 - **Gate:** both winners are reported. The honest saving is computed against the baseline (target ≥ 35%, stretch 50%).
   A miss is still a result.
 
-### Step 6 — Phase 5: kernel (14–24 Dec)
-- [ ] Profile the settings winner (nsys, then ncu on the top kernels) at the decode batch sizes the trace produces.
-      Rank kernels by share of decode time × gap to peak bandwidth. Commit the profile summary.
-- [ ] Write the prediction in `worklog.md`: (operation's energy share) × (its fractional reduction). Prior estimate:
-      weights ~8.0 GB per bf16 decode step vs KV ~0.2–0.5 GB, so the weight path is the likelier target, and FP8-KV
-      attention is capped at ~1.5% on this short-context trace. vLLM already has FP8 weights and FP8 KV on Ada, so the
-      kernel must beat those paths.
-- [ ] Triton kernel + correctness tests against the vLLM op (CPU-skippable; GPU tests run only when no measurement is running).
-- [ ] Isolated microbenchmark: time and energy on the real shapes.
-- [ ] Integrate it into vLLM without changing frozen flags. Screen once, then 3 repeats interleaved with the settings
-      config. The saving vs that config is **number 2, the kernel saving**. A null result is reported as one.
+### Step 6 — Phase 5: kernel (starts right after the freeze, alongside Steps 4–5; integrated by ~24 Dec)
+Ordering: after the Step 3 freeze, go to 6a first. GPU work is still one job at a time, so profiling runs
+between sweep runs, never during them.
+- [ ] **6a Proposal (milestone; no kernel code before it).** Profile stock vLLM (A) now with nsys, then ncu on the
+      top kernels at the decode batch sizes the trace produces. Re-profile B once it is known. Write
+      `kernel/PROPOSAL.md` covering:
+      - the path actually executed (FA2 + CUDA graphs at baseline);
+      - per-op time share and measured or modelled bytes (time share ≠ energy share);
+      - what vLLM already does, and the remaining difference;
+      - a bound on the end-to-end benefit, and the integration cost;
+      - a falsifiable prediction, and the experiment that could reject it.
+      Prior estimate: weights ~8.0 GB per bf16 step vs KV ~0.2–0.5 GB, so FP8-KV attention is capped at ~1.5% here;
+      screen the weight path, GQA reuse, intermediate tensors and shape specialization, then pick ONE.
+- [ ] **6b Declare the held-out sets before any kernel result.** These are held-out GSM8K questions (disjoint from
+      the 200), held-out shapes, and the secondary arrival pattern, plus how quality and latency are judged on them.
+      Building the held-out trace is a new frozen input, so ask the user first.
+- [ ] **6c Build and validate:**
+      - a Triton kernel with correctness tests against the vLLM op (representative and edge cases);
+      - an isolated time and energy microbenchmark;
+      - integration into vLLM, checking that it really runs under CUDA graphs, without changing frozen flags.
+- [ ] **6d Decide:** A/B/C on the primary trace. Run C with B's settings unchanged, 3 repeats interleaved with B.
+      Ablate each change, and vary clocks, batch sizes and context lengths to show where the result holds.
+      Report `1 − E_C/E_B` (the headline), `1 − E_B/E_A` and `1 − E_C/E_A`. A null result is reported, with its reason.
 
 ### Step 7 — Phase 6: write-up and demo (25–31 Dec)
-- [ ] Robustness: the final config on the secondary trace (`--experiment secondary`) against its own baseline, and on
-      held-out GSM8K questions.
-- [ ] README: problem, one diagram (trace → vLLM → energy sampler → judge → tuner), the two-number table, the cheat
+- [ ] Held-out evaluation (the 6b sets): B and C on the secondary trace (`--experiment secondary`) against its own
+      baseline, on held-out GSM8K questions and on held-out shapes.
+- [ ] README: problem, one diagram (trace → vLLM → energy sampler → judge → tuner), the A/B/C table, the cheat
       demo, the kernel profile, and limits (laptop GPU, one model, one primary trace, single-run screening, online
       FP8, uncalibrated absolute sensor accuracy, rate chosen after seeing both baselines).
 - [ ] Demo Mon 28 Dec. Final code and worklog Thu 31 Dec.
