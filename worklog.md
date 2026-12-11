@@ -107,3 +107,16 @@ room), disclosing that it was chosen after seeing both baselines and before any 
 **Next:** freeze the trace → Step 3 (judge cheats + freeze).
 
 - 2026-12-09 — Codex reviewed baseline_report.md against committed results, raw outputs/samples, and current harness/judge/tuner code. CPU tests and both baseline self-judgments passed. Recomputed baseline means: 47.111 J/correct for results/baseline.jsonl and 90.213 J/correct for results/baseline_r1.5.jsonl (the three run_ids in each file). Comments delivered in chat: distinguish power limiting from throughput saturation, qualify Phase 0 J/token due to mismatched windows, separate accounting tolerance from sensor accuracy, and route the selected trace/baseline consistently before freeze. No GPU run, source change, report edit, or freeze performed.
+- 2026-12-10 — Saved the previously delivered baseline review and subsequent research assessment in BASELINE_REVIEW.md, including literature/company evidence and next steps. This was documentation only: no new tests, GPU measurements, source changes, or freeze. Baseline values cited remain from results/baseline.jsonl and results/baseline_r1.5.jsonl.
+- 2026-12-10 — Reviewed Raj's capstone feedback and checked the cited paper, official vLLM release pages, installed package metadata, and existing attention implementation. Mentor requests kernel contribution as the primary outcome; this conflicts with plan.md's kernel-as-stretch ordering. Recommended separating settings savings from incremental kernel savings and profiling the active backend before choosing a kernel. No GPU measurement, dependency change, judge edit, or plan change performed.
+- 2026-12-10 — Incorporated Raj's feedback and Codex's BASELINE_REVIEW.md (no GPU run, judge not frozen).
+  **Changed:**
+  - Re-scoped plan.md/AGENTS.md: the Triton kernel is central (Phase 5); results reported as two numbers (settings saving, then kernel saving); demo 28 Dec, final 31 Dec.
+  - Pinned vLLM 0.35.0 (tag v0.35.0 = 4cc0dd4cb95e, wheel sha256 c1d27131…).
+  - workload.json makes 1.5 req/s primary and 3 req/s secondary; run.py/sweep.py read it and refuse a trace/baseline mismatch.
+  - judge ENERGY_TOL 0.02 → 1e-4 (accounting tolerance), and J/correct now ranks on the judge's own integral.
+  - phase0_probe now measures energy and tokens over the same interval.
+  - baseline_report.md reworded per review (§10 maps each comment).
+  **Predicted (estimate from Qwen3-4B config, not measured):** a bf16 decode step reads ~8.0 GB of weights vs ~0.2–0.5 GB of KV, so KV is ~3% of bytes at 1.5 req/s. An FP8-KV attention kernel is therefore capped at ~1.5%; the weight path is the likelier kernel target. To be checked by profiling.
+  **Measured (CPU only):** pytest 134 passed, 1 skipped. Re-judged in memory with the new tolerance: all 6 baselines pass; all 6 busy-only claims fail energy_scope only. Baseline means unchanged: 90.213 (baseline_r1.5) / 47.111 (baseline) J/correct.
+  **Next:** user sign-off on 1.5 req/s primary → Step 3 cheat runs → freeze with `--baseline results/baseline_r1.5.jsonl`.
