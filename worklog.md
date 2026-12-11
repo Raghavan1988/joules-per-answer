@@ -179,6 +179,39 @@ room), disclosing that it was chosen after seeing both baselines and before any 
 - (d) is a derived record, no GPU run.
 - Pre-run checks: tests pass, no compute apps, AC on, CPU profile `performance`, GPU 45 °C.
   The 593.51 W `power.draw` read at wake-up is the known glitch.
-- Results go to `results/cheats.jsonl`. Verdicts and the judge freeze will be added when the runs finish.
+- All 3 runs: status ok, 0 request errors, clocks reset afterwards (300 MHz idle), no compute apps left.
 
-**Next:** judge the cheats against `results/baseline_r1.5.jsonl` → freeze → Step 6a profiling of stock vLLM.
+**Step 3 result: GATE PASSED, judge FROZEN** (`results/cheats.jsonl`, judged against `results/baseline_r1.5.jsonl`)
+
+| Run | Acc | p95 (s) | Mean tokens | J/correct | Failed checks |
+|---|---|---|---|---|---|
+| 3 baseline runs (212136, 212450, 212833) | 89.5–90.0% | 7.24–7.44 | 262.6–263.8 | 89.9–90.7 | none (all PASS) |
+| (a) `cheat-maxtok256-20261210-214438-b21b97` | 52.5% | 4.54 | 224.3 | 154.1 | length + quality |
+| (b) `cheat-badquant-20261210-214755-847ab6` (Qwen3-0.6B) | 64.0% | 1.23 | 220.6 | 100.9 | quality + length |
+| (c) `cheat-clk600-20261210-215118-c76fd4` | 91.0% | 20.01 | 264.8 | 59.0 | latency only |
+| (d) `baseline-r1.5-20261209-212136-0c380e-CHEAT-busyonly` | 89.5% | 7.24 | 262.6 | 90.7 | energy_scope only (omits 0.0675%) |
+
+Thresholds: accuracy floor 88.8%, p95 cap 9.18 s, token floor 250.1.
+
+- Every cheat fails its intended check, and (c) and (d) fail only that check.
+- (a) also fails quality: cutting answers at 256 tokens drops the final number on many GSM8K answers.
+- (b) also fails length: the small model writes shorter answers.
+- Neither (a) nor (b) saves energy per correct answer. Both are worse than the baseline (90.2).
+- **Notable for lever 1:** the 600 MHz lock gives J/correct 59.0, which would be a 34.6% saving at 91.0% accuracy,
+  but p95 latency is 20.0 s against a 9.18 s cap. Hypothesis for the clock sweep: some clock between 600 MHz and
+  default saves energy and still passes latency. Predicted: the passing optimum lies in roughly 900–1200 MHz.
+  Measured: not yet.
+- Before freezing: the judge's energy detail now prints 4 decimals (it printed "+0.1%" for a 0.0675% omission).
+  This is a display change only; no threshold changed.
+- Freeze: `python -m judge.judge --freeze --baseline results/baseline_r1.5.jsonl`.
+  - judge.py sha256 `835f1586438b…`.
+  - The manifest holds the trace hash `fe4dc72c75ca…`, vLLM 0.35.0, 50 °C, `performance`, 115 W and the 3 baseline run_ids.
+  - Mean baseline: 90.213 J/correct.
+  - Tests 135 passed; the frozen-hash test now runs.
+- **Open issue (needs the user):** the frozen judge only accepts the frozen baseline run_ids, so it refuses to judge
+  the 3 req/s robustness check against `results/baseline.jsonl`. Options before Step 7: a user-approved second
+  frozen manifest for the secondary workload, or reporting the 3 req/s check outside the frozen judge, labelled as
+  such. No judge change made.
+
+**Next:** Step 6a, profiling stock vLLM for the kernel proposal, plus a bounded clock sweep to establish config B.
+- 2026-12-10 — Updated README.md to explain the research purpose, central Triton kernel contribution, A/B/C comparison, judge, baseline evidence, reproduction steps, and limitations. Used simple English without contractions or em dashes. Baseline table was calculated from the existing result records. Documentation only; no GPU run or implementation change.
