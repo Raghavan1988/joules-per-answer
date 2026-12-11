@@ -240,3 +240,37 @@ Thresholds: accuracy floor 88.8%, p95 cap 9.18 s, token floor 250.1.
     the arrival schedule, so faster decode alone saves little: the GPU does not drop to low power between bursts.
   - This makes the clock (or a power-aware policy) the necessary partner of any faster kernel, which supports the
     kernel × clock research question.
+
+**Step 6a started: Nsight Systems profile of stock vLLM (config A)** (`harness/profile_run.py`)
+- Change: no serving change; profiled the frozen baseline command plus `--profiler-config {"profiler":"cuda"}`.
+  nsys traces t0+30 s to t0+90 s of the primary trace, with CUDA-graph kernels traced node by node.
+  /metrics is polled at 10 Hz for the real decode batch sizes.
+- `ncu` is not run: the driver restricts GPU performance counters to root (`RmProfilingAdminOnly: 1`), and the
+  sudoers rule covers only nvidia-smi. Per-kernel bandwidth will be modelled (bytes ÷ nsys duration) against a
+  measured copy-bandwidth peak.
+- Hypothesis (from the config-based byte estimate): weight-reading GEMMs dominate decode.
+- Predicted (written before the run): GEMM-type kernels take ≥ 70% of GPU kernel time and attention ≤ 10%.
+  Running batch mostly 4–10, mean ≈ 6.
+- Measured (`profile-stock-20261210-222509`, results/profile.jsonl; peak from `kernel/bw_peak.py`):
+  - GPU kernel time: 59.5 s in the 60 s window.
+    - Weight GEMMs **90.0%**: two CUTLASS bf16 wmma 16x16 kernels take 84.4%; cuBLAS gemv and lm_head the rest.
+    - Attention **6.2%**: FlashAttention 2 split-KV plus the KV-cache write.
+    - Norms 2.1%; copies 1.1%; activation 0.4%; sampling 0.1%.
+  - About 3,500 forward steps in 60 s, ~58 steps/s (KV-write count / 36 layers = 3,501; GEMM count / 145 = 3,520).
+  - Running batch from /metrics: mean 5.9, p10/p50/p90 2/6/9, waiting max 0.
+  - Measured DRAM peak (1 GiB buffers, best of 20): read 561.3 GB/s, copy 505.0 GB/s.
+  - Modelled 8.04 GB of bf16 weights per step ÷ measured GEMM time per step = **528 GB/s, 94% of the read peak**.
+- Interpretation:
+  - The prediction held: GEMMs ≥ 70% and attention ≤ 10%; the batch was as predicted.
+  - New: the GPU is busy ~99% of the window even at 1.5 req/s, because each decode step costs about the same 15 ms
+    of weight reading at batch 2 or batch 9. This explains why power is ~114 W at both arrival rates: energy follows
+    the number of steps, not the number of tokens.
+  - The bf16 weight GEMMs already run at ~94% of the read roofline, so a faster bf16 kernel has at most ~6% headroom.
+  - The kernel lever is therefore **fewer bytes**, i.e. quantized weights, and the question is how efficient vLLM's
+    quantized GEMMs (FP8, AWQ-Marlin) are at batch 2–9 on sm_89.
+  - FP8-KV attention stays capped (attention is 6.2% of time).
+
+**Step 6a, next: profile vLLM online FP8 (`--quantization fp8`)**
+- Hypothesis: vLLM's FP8 path on sm_89 at batch 2–9 is less bandwidth-efficient than its bf16 path.
+- Predicted (written before the run): FP8 GEMM time per step falls by less than the 2× byte reduction
+  (1.3–1.6×), i.e. the FP8 GEMMs run at 50–75% of the 561 GB/s read peak. That gap would be the kernel target.
