@@ -318,3 +318,31 @@ primary trace, judged by the frozen judge.
 FP8 included (no bf16-only constraint). Declared before any kernel result, so the kernel (C) must beat FP8 + the
 best clock. Direction: a decode kernel that stays memory-efficient at low graphics clocks, FP8 by default.
 Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at low clock.
+- Measured (frozen judge, single screening runs; files `results/sweep_clocks.jsonl`, `results/sweep_clocks_fp8.jsonl`,
+  `results/sweep_fp8.jsonl`):
+
+  | Config | run_id | Clock | Power | p95 | Acc | J/correct | Saving | Verdict |
+  |---|---|---|---|---|---|---|---|---|
+  | bf16 @ 900 | clk900-20261210-224250-ec0df6 | 900 | 82.7 W | 11.31 s | 90.0% | 66.6 | +26.2% | FAIL latency |
+  | bf16 @ 1200 | clk1200-20261210-224558-daae32 | 1200 | 91.9 W | 8.26 s | 91.0% | 72.3 | +19.9% | PASS |
+  | bf16 @ 1500 | clk1500-20261210-224900-6ec771 | 1500 | 104.8 W | 7.61 s | 89.5% | 83.6 | +7.3% | PASS |
+  | bf16 @ 1800 | clk1800-20261210-225207-7c027c | 1711 | 114.1 W | 7.17 s | 90.5% | 89.7 | +0.5% | PASS |
+  | FP8 @ 900 | clk900-20261210-225521-b20f5c | 900 | 74.5 W | 7.72 s | 92.0% | **57.7** | **+36.1%** | PASS |
+  | FP8 @ 1200 | clk1200-20261210-225820-d46703 | 1200 | 82.5 W | 5.63 s | 92.5% | 63.1 | +30.1% | PASS |
+  | FP8 @ 1500 | clk1500-20261210-230116-b3e2c4 | 1500 | 94.5 W | 5.19 s | 91.5% | 72.9 | +19.2% | PASS |
+  | FP8 @ 1800 | clk1800-20261210-230410-cbacdd | 1799 | 109.2 W | 4.82 s | 92.5% | 83.0 | +8.0% | PASS |
+  | FP8 @ default | fp8w-20261210-230705-4d343c | 1898 | 113.8 W | 4.87 s | 93.5% | 85.8 | +4.9% | PASS |
+  | FP8 + FP8 KV @ default | fp8w+kv-20261210-230957-4bbfd7 | 1882 | 113.8 W | 4.86 s | 90.0% | 89.0 | +1.4% | PASS |
+
+- Against the predictions:
+  - Right: bf16 900 fails latency; bf16 1800 ≈ baseline; FP8 default ≈ −5%; FP8 900 ≈ −30% or better and passes.
+  - Wrong: bf16 1200 saved 19.9% (predicted ~10%); bf16 1500 saved 7.3% (predicted within 3%); FP8 1200 saved
+    30.1% (predicted 20–25%).
+  - FP8 KV: its energy equals FP8's (16,018 vs 16,049 J); its J/correct is higher only because it got 7 fewer
+    answers right (180 vs 187). That gap is within answer noise for one run, so no KV effect can be claimed either way.
+  - bf16 1800 "beats range" by a hair (89.7 < 89.9 min): one run, inside the noise, so not an improvement.
+- Interpretation:
+  - Energy ≈ mean power × a fixed ~142 s window, so the clock sets the saving. FP8 buys latency headroom, which lets
+    the clock go low: FP8 alone −4.9%, bf16 at a low clock fails latency, together −36.1%.
+  - Current best passing point: **FP8 @ 900 MHz, 57.7 J/correct, p95 7.72 s (1.46 s under the cap)**. This is the
+    B candidate; it needs a clock below 900 checked, then 3 repeats.
