@@ -42,10 +42,13 @@ from pathlib import Path
 from harness.cheat_records import make_busy_only_cheat
 from harness.config import Config
 from harness.gpu import MachineStateUnknown
-from harness.run import DEFAULT_TRACE, REPO, run_once, sha256_file, vllm_version
+from harness import workload
+from harness.run import REPO, run_once, sha256_file, vllm_version
 
 RESULTS = REPO / "results"
-BASELINE_FILE = RESULTS / "baseline.jsonl"
+# The baseline the judge compares against. Comes from workload.json (BASELINE_REVIEW #9); `--experiment secondary`
+# switches trace AND baseline together, so the two can never be mixed.
+BASELINE_FILE = workload.resolve("primary")["baseline"]
 MAX_ATTEMPTS = 2
 
 
@@ -435,7 +438,7 @@ def main(argv=None) -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp, out_default=None):
-        sp.add_argument("--trace", default=str(DEFAULT_TRACE))
+        sp.add_argument("--trace", default=None, help="default: the selected workload's trace (workload.json)")
         sp.add_argument("--start-temp", type=float, default=50.0)
         sp.add_argument("--out", default=out_default)
         # "stack on top of" settings from earlier levers
@@ -483,7 +486,23 @@ def main(argv=None) -> None:
     sp.add_argument("--files", nargs="+", required=True)
     sp.set_defaults(fn=cmd_report)
 
+    # Not "--workload": the lever sub-command already uses that name for prefill/decode.
+    p.add_argument("--experiment", choices=["primary", "secondary"], default=None,
+                   help="which trace+baseline pair from workload.json (default primary); goes BEFORE the sub-command")
     a = p.parse_args(argv)
+    global BASELINE_FILE
+    if a.experiment:                            # switch BOTH together; never one without the other
+        w = workload.resolve(a.experiment)
+        BASELINE_FILE = w["baseline"]
+        print(f"[sweep] workload {w['name']}: trace {w['trace'].name}, baseline {BASELINE_FILE.name}")
+    if hasattr(a, "trace") and a.trace is None:
+        a.trace = str(workload.resolve(a.experiment or "primary")["trace"])
+    # Refuse a trace/baseline mix-up before any GPU time is spent. The phase workloads use their own ungraded traces.
+    if hasattr(a, "trace") and not (a.cmd == "lever" and a.name == "phase"):
+        try:
+            workload.check_trace_matches_baseline(Path(a.trace), BASELINE_FILE)
+        except ValueError as e:
+            raise SystemExit(f"[sweep] {e}")
     a.fn(a)
 
 
