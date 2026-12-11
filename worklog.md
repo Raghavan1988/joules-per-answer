@@ -274,3 +274,27 @@ Thresholds: accuracy floor 88.8%, p95 cap 9.18 s, token floor 250.1.
 - Hypothesis: vLLM's FP8 path on sm_89 at batch 2–9 is less bandwidth-efficient than its bf16 path.
 - Predicted (written before the run): FP8 GEMM time per step falls by less than the 2× byte reduction
   (1.3–1.6×), i.e. the FP8 GEMMs run at 50–75% of the 561 GB/s read peak. That gap would be the kernel target.
+- Measured (`profile-fp8-20261210-222940`; analysis now counts steps from KV-cache writes):
+  - vLLM loads 144 linears as `CutlassFP8ScaledMMLinearKernel` (W8A8, per-tensor); lm_head and embedding stay bf16.
+  - Per-step kernel time: **11.07 ms vs 17.01 ms** for stock (1.54× faster steps). Weight GEMMs: 9.36 vs 15.31 ms
+    (**1.64×**, against a 1.82× byte reduction: 8.04 → 4.41 GB modelled).
+  - FP8 per-layer linears: **457 GB/s = 81% of the 561 GB/s read peak**, 71.8% of kernel time.
+  - bf16 lm_head: one 1.42 ms launch per step at 550 GB/s (98%), **12.8% of kernel time**.
+  - Activation-quantization kernels (fused amax/scale before each FP8 GEMM): **4.1%**. Attention: 8.0%.
+  - Batch: mean 4.0 running (p10/p50/p90 1/4/7), down from 5.9, because requests finish sooner.
+  - Kernels still occupy 59.0 s of the 60 s window: the GPU is not idling more.
+- Interpretation:
+  - The prediction was partly wrong. vLLM's FP8 linears are more efficient than predicted (81% vs a predicted
+    50–75%), and the GEMM speed-up (1.64×) is just above the predicted 1.3–1.6× range.
+  - Headroom on the FP8 path, as shares of step time (modelled, not measured):
+    - FP8 linears from 81% to ~94% of peak (bf16 reaches that): ~10%;
+    - removing activation quantization with a weight-only W8A16 kernel (dequant in the GEMM, bf16 activations): ~4%;
+    - FP8 lm_head: ~6%, with a logit-accuracy risk;
+    - FP8-KV attention: ≤ ~4%.
+  - **Key constraint for the energy claim:** faster steps did not create idle time (59.0 of 60 s busy). At 1.5 req/s
+    at least one request is almost always in flight, so the GPU keeps stepping, and the energy window is fixed by the
+    schedule. A faster kernel saves energy only if (a) power per unit time drops or (b) the GPU actually idles.
+    The likely route is to spend the speed-up on a lower graphics clock: memory-bound GEMMs lose little speed at a
+    lower SM clock, while power falls (Phase 0: 1200 MHz = 94.7 W vs 114.9 W).
+  - This makes the kernel × clock question the core of the proposal, not a side question. Next evidence needed:
+    the judged FP8 screen and the clock sweep.
