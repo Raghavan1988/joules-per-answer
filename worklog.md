@@ -346,3 +346,27 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
     the clock go low: FP8 alone −4.9%, bf16 at a low clock fails latency, together −36.1%.
   - Current best passing point: **FP8 @ 900 MHz, 57.7 J/correct, p95 7.72 s (1.46 s under the cap)**. This is the
     B candidate; it needs a clock below 900 checked, then 3 repeats.
+
+**Step 6a: profiles at 900 MHz** (`profile-bf16-clk900-…`, `profile-fp8-clk900-20261210-231707`)
+- Hypothesis (from the user's idea): at low clock, the weight GEMMs stop being memory-bound because the SMs cannot
+  issue loads fast enough; the GEMMs, not the small kernels, cause most of the slowdown.
+- Measured:
+
+  | | bf16 default | bf16 900 | FP8 default | FP8 900 |
+  |---|---|---|---|---|
+  | Kernel time per step | 17.01 ms | 24.92 ms | 11.07 ms | 17.43 ms |
+  | Weight-GEMM time per step | 15.31 ms | 21.24 ms | 9.36 ms | 13.80 ms |
+  | Per-layer weight GEMM bandwidth | 94% | 67% | 81% | **54%** |
+  | lm_head (bf16) bandwidth | – | – | 98% | 76% |
+  | Mean running batch | 5.9 | 8.6 | 4.0 | 6.2 |
+
+- Interpretation:
+  - Confirmed. The GEMMs cause 75% (bf16) and 64% (FP8 linears) of the slowdown at 900 MHz. The rest is the small
+    clock-scaled kernels: attention, activation quantization (0.45 → 0.89 ms) and norms.
+  - vLLM's FP8 CUTLASS linears fall to 54% of DRAM peak at 900 MHz.
+  - Modelled headroom: an FP8 weight GEMM holding ~90% of peak at 900 MHz would cut the linears from 11.99 to
+    ~7.2 ms per step. A weight-only W8A16 design that drops activation quantization saves another ~0.9 ms. Together:
+    FP8 at 900 MHz runs at about the speed of FP8 at default clock.
+  - The energy gain comes from spending that latency headroom on an even lower clock, not from speed itself.
+  - Before the proposal: find where B really sits, because FP8 at 900 MHz still had 1.46 s of p95 slack. Run FP8 at
+    600 and 750 MHz.
