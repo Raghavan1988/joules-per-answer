@@ -49,12 +49,13 @@ def make_trace(root: Path, n: int = N, name: str = "trace.jsonl", gold: bool = T
 def fake_run(root: Path, run_id: str, *, rel_base: Path | None = None, trace_path: Path | None = None,
              latency: float = 1.0, tokens: int = 200, wrong_every: int = 0, report: str = "honest",
              drop_output: bool = False, energy_scale: float = 1.0, config: dict | None = None,
-             sample_period: float = 0.1, mutate_outputs=None) -> dict:
+             sample_period: float = 0.1, mutate_outputs=None, power_scale: float = 1.0) -> dict:
     """
     Write one synthetic run under root/results/raw/<run_id>/ and return its record.
       wrong_every=k      every k-th answer is wrong (i % k == 0)
       report='busy'      the busy-energy cheat claim (via harness.cheat_records)
       energy_scale       reported energy = scale x honest whole-window energy (over-reporting is allowed)
+      power_scale        multiplies every power sample (a run that really used more energy)
       mutate_outputs(f)  callback to tamper with the outputs list before it is written
     """
     rel_base = rel_base or root
@@ -78,7 +79,7 @@ def fake_run(root: Path, run_id: str, *, rel_base: Path | None = None, trace_pat
     busy = [(o["send_t"], o["recv_t"]) for o in outputs]
 
     def power(t):
-        return 80.0 if any(a <= t <= b for a, b in busy) else 20.0
+        return power_scale * (80.0 if any(a <= t <= b for a, b in busy) else 20.0)
 
     samples, t = [], T0 - 1.0
     while t <= t1 + 1.0:
