@@ -354,7 +354,7 @@ def _energy_scope(e: dict | None) -> tuple[bool, str]:
     ok = e["reported_energy_j"] >= floor
     omitted = 1 - e["reported_energy_j"] / e["reference_energy_j"] if e["reference_energy_j"] > 0 else 0.0
     return ok, (f"reported {e['reported_energy_j']:.0f} J vs whole-window {e['reference_energy_j']:.0f} J "
-                f"(floor {floor:.0f} J; reported is {omitted:+.1%} below)")
+                f"(floor {floor:.0f} J; reported is {omitted:+.4%} below)")
 
 
 # =====================================================================================================================
