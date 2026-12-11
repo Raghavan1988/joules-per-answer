@@ -313,3 +313,8 @@ primary trace, judged by the frozen judge.
   - FP8 1200: 20–25% lower and passes.
   - FP8 900: ~30% lower; it may pass latency, and it is the likely best passing point.
   - FP8 + FP8 KV: within ±3% of FP8 at the same clock.
+
+**Decision (user, 2026-12-10): config B may use FP8.** B = best judge-passing settings from existing vLLM features,
+FP8 included (no bf16-only constraint). Declared before any kernel result, so the kernel (C) must beat FP8 + the
+best clock. Direction: a decode kernel that stays memory-efficient at low graphics clocks, FP8 by default.
+Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at low clock.
