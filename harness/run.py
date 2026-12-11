@@ -48,13 +48,14 @@ import traceback
 from pathlib import Path
 from typing import Optional
 
-from harness import client, gpu
+from harness import client, gpu, workload
 from harness.config import DEFAULT_PORT, Config, vllm_command
 from harness.energy import (Nvml, Sampler, busy_intervals_energy, coverage, integrate_power, write_samples_csv)
 from harness.grading import is_correct
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_TRACE = REPO / "trace" / "trace.jsonl"
+# The PRIMARY workload's trace from workload.json (BASELINE_REVIEW #9), not a hard-coded file.
+DEFAULT_TRACE = workload.resolve("primary")["trace"]
 RAW_DIR = REPO / "results" / "raw"
 MAX_PLAUSIBLE_POWER_W = 250.0   # above the 175 W max power limit with margin; keep equal to judge/judge.py
 
