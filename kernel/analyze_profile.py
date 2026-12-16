@@ -75,11 +75,11 @@ def main(argv=None) -> None:
     tot = sum(float(r["Total Time (ns)"]) for r in rows)
     cats: dict[str, dict] = {}
     for r in rows:
-        c = categorize(r["Name"])
-        d = cats.setdefault(c, {"ns": 0.0, "instances": 0, "kernels": []})
-        d["ns"] += float(r["Total Time (ns)"])
-        d["instances"] += int(r["Instances"])
-        d["kernels"].append((float(r["Total Time (ns)"]), int(r["Instances"]), r["Name"][:110]))
+        time_ns, launches = float(r["Total Time (ns)"]), int(r["Instances"])
+        stats = cats.setdefault(categorize(r["Name"]), {"ns": 0.0, "instances": 0, "kernels": []})
+        stats["ns"] += time_ns
+        stats["instances"] += launches
+        stats["kernels"].append((time_ns, launches, r["Name"][:110]))
 
     print(f"GPU kernel time in the profiled window: {tot / 1e9:.2f} s across {len(rows)} kernel names "
           f"(measured, {raw / 'kern_cuda_gpu_kern_sum.csv'})\n")
