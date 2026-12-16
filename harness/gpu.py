@@ -35,6 +35,8 @@ from typing import Iterator, Optional
 
 GPU_INDEX = "0"
 LOCK_PATH = Path(os.environ.get("JOULES_GPU_LOCK", "/tmp/joules-per-answer-gpu0.lock"))
+# Clock changes take a moment to show up in clocks.gr. Phase 0 measures that delay; 2 s is a safe default.
+CLOCK_SETTLE_S = 2.0
 
 
 class PrivilegeError(RuntimeError):
@@ -112,8 +114,7 @@ def locked_clocks(mhz: Optional[int]) -> Iterator[None]:
     try:
         if mhz is not None:
             lock_clocks(mhz)
-            # Clock changes take a moment to show up in clocks.gr. Phase 0 measures that delay; 2 s is a safe default.
-            time.sleep(2.0)
+            time.sleep(CLOCK_SETTLE_S)
         yield
     except BaseException as e:
         body_error = e
