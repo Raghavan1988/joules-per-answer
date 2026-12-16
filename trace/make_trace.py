@@ -96,7 +96,7 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revisi
     items = []
 
     if workload == "gsm8k":
-        for k, (i, t) in enumerate(zip(idx, arrivals)):
+        for i, t in zip(idx, arrivals):
             row = test[i]
             items.append({"id": f"gsm8k-{i:04d}", "messages": [{"role": "user",
                           "content": f"{INSTRUCTION}\n\n{row['question']}"}],
@@ -107,7 +107,7 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revisi
         # and drop shots until the TOKENIZED prompt fits max_model_len (measured, not estimated).
         train = load_gsm8k("train", revision)
         max_tokens = 1
-        for k, (i, t) in enumerate(zip(idx, arrivals)):
+        for i, t in zip(idx, arrivals):
             shots = rng.sample(range(len(train)), 8)
             while True:
                 context = "\n\n".join(f"Question: {train[j]['question']}\nSolution: {train[j]['answer']}"
@@ -119,7 +119,7 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revisi
             items.append({"id": f"prefill-{i:04d}", "messages": msgs,
                           "gold": None, "arrival_s": t, "max_tokens": max_tokens, "ignore_eos": False})
     elif workload == "decode":
-        for k, (i, t) in enumerate(zip(idx, arrivals)):
+        for i, t in zip(idx, arrivals):
             items.append({"id": f"decode-{i:04d}", "messages": [{"role": "user", "content":
                           f"Explain in great detail, step by step, how to solve: {test[i]['question']}"}],
                           "gold": None, "arrival_s": t, "max_tokens": max_tokens, "ignore_eos": True})
