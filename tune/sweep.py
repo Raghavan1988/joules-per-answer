@@ -198,9 +198,14 @@ def cmd_lever(a: argparse.Namespace) -> None:
                 Config(clock_mhz=a.low_clock, label=f"cheat-clk{a.low_clock}")]
     else:
         raise SystemExit(f"unknown lever {a.name}")
-    out = Path(a.out) if a.out else RESULTS / (f"sweep_phase_{a.workload}.jsonl" if a.name == "phase"
-                                               else "cheats.jsonl" if a.name == "cheats"
-                                               else f"sweep_{a.name}.jsonl")
+    if a.out:
+        out = Path(a.out)
+    elif a.name == "phase":
+        out = RESULTS / f"sweep_phase_{a.workload}.jsonl"
+    elif a.name == "cheats":
+        out = RESULTS / "cheats.jsonl"
+    else:
+        out = RESULTS / f"sweep_{a.name}.jsonl"
     run_configs(cfgs, out, trace, a.start_temp, a.notes)
 
 
