@@ -120,13 +120,13 @@ def coverage(samples: list[Sample], t0: float, t1: float, max_gap_s: float = 0.5
 
 def merge_intervals(intervals: Iterable[tuple[float, float]]) -> list[tuple[float, float]]:
     """Union of possibly-overlapping (start, end) intervals, sorted. Used to find when the server was busy."""
-    out: list[list[float]] = []
-    for a, b in sorted(intervals):
-        if out and a <= out[-1][1]:
-            out[-1][1] = max(out[-1][1], b)
+    merged: list[list[float]] = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
         else:
-            out.append([a, b])
-    return [(a, b) for a, b in out]
+            merged.append([start, end])
+    return [(start, end) for start, end in merged]
 
 
 def busy_intervals_energy(samples: list[Sample], intervals: Iterable[tuple[float, float]]) -> float:
