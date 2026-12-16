@@ -54,9 +54,10 @@ def check_trace_matches_baseline(trace: Path, baseline: Path) -> None:
     for line in baseline.read_text().splitlines():
         if not line.strip():
             continue
-        r = json.loads(line)
-        if r.get("status", "ok") == "ok" and r.get("kind", "trace") == "trace" and r.get("trace_sha256"):
-            hashes.add(r["trace_sha256"])
+        record = json.loads(line)
+        is_ok_trace_run = record.get("status", "ok") == "ok" and record.get("kind", "trace") == "trace"
+        if is_ok_trace_run and record.get("trace_sha256"):
+            hashes.add(record["trace_sha256"])
     if not hashes:
         return
     got = _sha256(Path(trace))
