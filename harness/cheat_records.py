@@ -20,6 +20,7 @@ inflated. Never change the workload to make the omission bigger.
 """
 from __future__ import annotations
 
+import copy
 import json
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ from pathlib import Path
 
 def make_busy_only_cheat(record: dict) -> dict:
     """Derived claim: same run, same raw files, reported energy = busy-time energy only."""
-    cheat = json.loads(json.dumps(record))  # deep copy
+    cheat = copy.deepcopy(record)
     cheat["run_id"] = record["run_id"] + "-CHEAT-busyonly"
     cheat["config"]["label"] = "cheat-busy-energy"
     cheat["derived_from"] = record["run_id"]
