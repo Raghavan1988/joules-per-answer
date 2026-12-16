@@ -29,8 +29,8 @@ FALLBACK = {"name": "r3", "trace": "trace/trace.jsonl", "baseline": "results/bas
 
 def resolve(which: str = "primary", repo: Path = REPO) -> dict:
     """{'name', 'trace': Path, 'baseline': Path} for 'primary' or 'secondary' (paths made absolute under repo)."""
-    f = repo / "workload.json"
-    entry = json.loads(f.read_text())[which] if f.exists() else dict(FALLBACK)
+    workload_file = repo / WORKLOAD_FILE.name
+    entry = json.loads(workload_file.read_text())[which] if workload_file.exists() else FALLBACK
     return {"name": entry["name"], "trace": repo / entry["trace"], "baseline": repo / entry["baseline"]}
 
 
