@@ -76,10 +76,10 @@ async def _one_request(client, url: str, item: dict, t0: float, max_tokens_overr
            "enable_thinking": body["chat_template_kwargs"]["enable_thinking"], "max_tokens": body["max_tokens"],
            "text": None, "completion_tokens": 0, "prompt_tokens": 0, "finish_reason": None, "error": None}
     try:
-        r = await client.post(url, json=body)
+        resp = await client.post(url, json=body)
         rec["recv_t"] = time.monotonic()
-        r.raise_for_status()
-        data = r.json()
+        resp.raise_for_status()
+        data = resp.json()
         choice = data["choices"][0]
         rec["text"] = choice["message"]["content"]
         rec["finish_reason"] = choice.get("finish_reason")
