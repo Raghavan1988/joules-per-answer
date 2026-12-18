@@ -40,6 +40,8 @@ BASE_SAMPLING = {
     "chat_template_kwargs": {"enable_thinking": False},
 }
 
+CHAT_PATH = "/v1/chat/completions"
+
 
 def messages_digest(messages) -> str:
     """sha256 of the canonical JSON of a chat message list. The judge has an identical frozen copy."""
@@ -103,7 +105,7 @@ async def replay(base_url: str, items: list[dict], max_tokens_override: Optional
     # max_connections=None: no client-side cap on in-flight requests (open-loop load, see module docstring).
     limits = httpx.Limits(max_connections=None, max_keepalive_connections=None)
     async with httpx.AsyncClient(timeout=timeout_s, limits=limits) as client:
-        url = base_url.rstrip("/") + "/v1/chat/completions"
+        url = base_url.rstrip("/") + CHAT_PATH
         t0 = time.monotonic()
         if on_t0 is not None:
             on_t0(t0)
@@ -126,4 +128,4 @@ def warmup(base_url: str, n: int = 4) -> None:
             "max_tokens": 64, **BASE_SAMPLING}
     with httpx.Client(timeout=300) as c:
         for _ in range(n):
-            c.post(base_url.rstrip("/") + "/v1/chat/completions", json=body).raise_for_status()
+            c.post(base_url.rstrip("/") + CHAT_PATH, json=body).raise_for_status()
