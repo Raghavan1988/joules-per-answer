@@ -56,7 +56,7 @@ def is_correct(answer_text: Optional[str], gold: str) -> bool:
     A missing answer (request error, empty output) is simply incorrect.
     """
     pred = extract_last_number(answer_text or "")
-    p, g = _to_float(pred), _to_float(gold)
-    if p is None or g is None:
+    pred_value, gold_value = _to_float(pred), _to_float(gold)
+    if pred_value is None or gold_value is None:
         return False
-    return abs(p - g) < 1e-6
+    return abs(pred_value - gold_value) < 1e-6
