@@ -113,8 +113,8 @@ def coverage(samples: list[Sample], t0: float, t1: float, max_gap_s: float = 0.5
     """
     if t1 <= t0:
         return 0.0
-    ts = [t0] + [s.t for s in samples if t0 < s.t < t1] + [t1]
-    uncovered = sum(max(0.0, (b - a) - max_gap_s) for a, b in zip(ts, ts[1:]))
+    times = [t0] + [s.t for s in samples if t0 < s.t < t1] + [t1]
+    uncovered = sum(max(0.0, (b - a) - max_gap_s) for a, b in zip(times, times[1:]))
     return max(0.0, 1.0 - uncovered / (t1 - t0))
 
 
