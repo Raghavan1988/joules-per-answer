@@ -47,12 +47,12 @@ def main(argv=None) -> None:
     if len(argv) != 2:
         sys.exit("usage: python -m harness.cheat_records <baseline.jsonl> <out.jsonl>")
     src, dst = Path(argv[0]), Path(argv[1])
-    recs = [json.loads(l) for l in src.read_text().splitlines() if l.strip()]
+    recs = [json.loads(line) for line in src.read_text().splitlines() if line.strip()]
     ok = [r for r in recs if r.get("status", "ok") == "ok" and r.get("kind", "trace") == "trace"]
     if not ok:
         sys.exit(f"no successful trace runs in {src}")
     cheat = make_busy_only_cheat(ok[0])                    # the first successful baseline repeat is enough
-    existing = [json.loads(l).get("run_id") for l in dst.read_text().splitlines() if l.strip()] if dst.exists() else []
+    existing = [json.loads(line).get("run_id") for line in dst.read_text().splitlines() if line.strip()] if dst.exists() else []
     if cheat["run_id"] in existing:
         sys.exit(f"{cheat['run_id']} already exists in {dst}; not appending a duplicate")
     with open(dst, "a") as f:
