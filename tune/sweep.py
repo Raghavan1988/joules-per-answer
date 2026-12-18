@@ -314,11 +314,11 @@ def group_summary(run_ids: list[str], data: dict, expected: int | None = None) -
     `expected` = how many repeats were asked for; failed or missing attempts count against confirmation.
     """
     base, v = data["baseline"], data["by_id"]
-    vs = [v[r] for r in run_ids if r in v]
-    jpc = [x["j_per_correct"] for x in vs if x["passed"] and x["j_per_correct"]]
-    s = {"n_runs": expected if expected is not None else len(run_ids), "n_judged": len(vs),
-         "n_passed": sum(1 for x in vs if x["passed"]),
-         "failed": {x["run_id"]: x["failed_checks"] for x in vs if not x["passed"]}}
+    verdicts = [v[r] for r in run_ids if r in v]
+    jpc = [x["j_per_correct"] for x in verdicts if x["passed"] and x["j_per_correct"]]
+    s = {"n_runs": expected if expected is not None else len(run_ids), "n_judged": len(verdicts),
+         "n_passed": sum(1 for x in verdicts if x["passed"]),
+         "failed": {x["run_id"]: x["failed_checks"] for x in verdicts if not x["passed"]}}
     if jpc:
         mean = sum(jpc) / len(jpc)
         s.update({"j_per_correct_mean": mean, "j_per_correct_min": min(jpc), "j_per_correct_max": max(jpc),
