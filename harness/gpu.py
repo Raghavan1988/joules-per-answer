@@ -154,17 +154,17 @@ def wait_for_temp(nvml, max_temp_c: float, timeout_s: float = 900.0, poll_s: flo
     for ALL runs, not just this one, and note it in worklog.md).
     """
     deadline = time.monotonic() + timeout_s
-    t = nvml.temp_c()
+    temp = nvml.temp_c()
     last_print = 0.0
-    while t > max_temp_c:
+    while temp > max_temp_c:
         if time.monotonic() > deadline:
-            raise TimeoutError(f"GPU stayed at {t:.0f}°C > {max_temp_c}°C for {timeout_s:.0f}s")
+            raise TimeoutError(f"GPU stayed at {temp:.0f}°C > {max_temp_c}°C for {timeout_s:.0f}s")
         if time.monotonic() - last_print > 30:
-            print(f"[gpu] cooling: {t:.0f}°C -> target ≤{max_temp_c:.0f}°C")
+            print(f"[gpu] cooling: {temp:.0f}°C -> target ≤{max_temp_c:.0f}°C")
             last_print = time.monotonic()
         time.sleep(poll_s)
-        t = nvml.temp_c()
-    return t
+        temp = nvml.temp_c()
+    return temp
 
 
 def _ac_online() -> Optional[bool]:
