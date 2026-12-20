@@ -32,6 +32,10 @@ TUNED = Path(__file__).with_name("tuned.json")
 OUT = REPO / "results" / "kernel_bench.jsonl"
 PEAK_GBS = 561.3                    # measured read peak, worklog 2026-12-10 (kernel/bw_peak.py)
 REPS = 50                           # GEMM calls captured per CUDA graph
+# The RTX 4090 Laptop has a 64 MiB L2 and one weight matrix is 10-48 MiB, so calling the same GEMM back to back reads
+# it from L2 (first tune 2026-12-20: 640 GB/s, above the 561 GB/s DRAM peak). Serving reads 4.4 GB of weights per
+# step, always from DRAM. So every call rotates through enough weight COPIES to exceed L2 several times over.
+COLD_BYTES = 4 * 64 * 2**20
 
 from kernel.check_w8a16 import DISCOVERY, HELDOUT_LM_HEAD, make_weights, marlin_gemm, marlin_layer  # noqa: E402
 from kernel.w8a16 import Launch, expand_scale, plan_launch, w8a16_gemm  # noqa: E402
@@ -39,20 +43,25 @@ from kernel.w8a16 import Launch, expand_scale, plan_launch, w8a16_gemm  # noqa: 
 FUSED = {"qkv": [4096, 1024, 1024], "gate_up": [9728, 9728]}
 
 
+def n_copies(n: int, k: int) -> int:
+    """Weight copies needed so a rotation through them reads >= COLD_BYTES (cold, from DRAM)."""
+    return max(2, -(-COLD_BYTES // (n * k)))
+
+
 def graph_of(fn, reps: int = REPS):
-    """Capture `reps` calls of fn() in one CUDA graph (as vLLM serves decode). Returns the graph."""
+    """Capture `reps` calls fn(0), fn(1), ... in one CUDA graph (as vLLM serves decode). Returns the graph."""
     import torch
 
     s = torch.cuda.Stream()
     s.wait_stream(torch.cuda.current_stream())
     with torch.cuda.stream(s):
-        for _ in range(3):
-            fn()                                  # warm-up / Triton compile outside the capture
+        for i in range(3):
+            fn(i)                                 # warm-up / Triton compile outside the capture
     torch.cuda.current_stream().wait_stream(s)
     g = torch.cuda.CUDAGraph()
     with torch.cuda.graph(g):
-        for _ in range(reps):
-            fn()
+        for i in range(reps):
+            fn(i)
     return g
 
 
@@ -122,6 +131,7 @@ def cmd_tune(a) -> None:
             for name, (k, n) in DISCOVERY.items():
                 w_q, sc, widths = make_weights(k, n, FUSED.get(name))
                 scale = expand_scale(sc, n, widths)
+                ws_q = [w_q] + [w_q.clone() for _ in range(n_copies(n, k) - 1)]
                 x = torch.randn(a.m, k, device="cuda").to(torch.bfloat16)
                 out = torch.empty(a.m, n, dtype=torch.bfloat16, device="cuda")
                 best = None
@@ -134,7 +144,8 @@ def cmd_tune(a) -> None:
                                 continue
                             ws = torch.empty(max(1, lp.split_k * a.m * n), dtype=torch.float32, device="cuda")
                             try:
-                                g = graph_of(lambda: w8a16_gemm(x, w_q, scale, launch=lp, out=out, workspace=ws))
+                                g = graph_of(lambda i: w8a16_gemm(x, ws_q[i % len(ws_q)], scale, launch=lp,
+                                                                  out=out, workspace=ws))
                                 us = time_graph(g, iters=7)
                             except Exception as e:           # e.g. out of shared memory for a large tile
                                 print(f"  skip bn={bn} bk={bk} sk={sk}: {type(e).__name__}")
@@ -142,7 +153,10 @@ def cmd_tune(a) -> None:
                             if best is None or us < best[0]:
                                 best = (us, bn, bk, lp.split_k)
                 us, bn, bk, sk = best
+                if n * k / us / 1e3 > PEAK_GBS:
+                    raise SystemExit(f"{name}: {n * k / us / 1e3:.0f} GB/s is above the DRAM peak: cache effect, fix first")
                 results[name] = {"block_n": bn, "block_k": bk, "split_k": sk, "us_at_tune": round(us, 2),
+                                 "weight_copies": len(ws_q),
                                  "gbs_at_tune": round(n * k / us / 1e3, 1)}
                 print(f"[tune] {name}: {results[name]}")
     results["_meta"] = {"clock_mhz": a.clock, "m": a.m, "timestamp": datetime.now().isoformat(timespec="seconds"),
@@ -180,14 +194,17 @@ def cmd_bench(a) -> None:
                 for name, (k, n) in shapes.items():
                     w_q, sc, widths = make_weights(k, n, FUSED.get(name))
                     scale = expand_scale(sc, n, widths)
-                    ml = marlin_layer(w_q, sc, widths)
+                    copies = n_copies(n, k)
+                    ws_q = [w_q] + [w_q.clone() for _ in range(copies - 1)]
+                    mls = [marlin_layer(w, sc, widths) for w in ws_q]
                     for m in ms:
                         x = torch.randn(m, k, device="cuda").to(torch.bfloat16)
                         lp = launch_for(name, m, n, k, tuned)
                         out = torch.empty(m, n, dtype=torch.bfloat16, device="cuda")
                         ws = torch.empty(max(1, lp.split_k * m * n), dtype=torch.float32, device="cuda")
-                        impls = {"triton": lambda: w8a16_gemm(x, w_q, scale, launch=lp, out=out, workspace=ws),
-                                 "marlin": lambda: marlin_gemm(ml, x)}
+                        impls = {"triton": lambda i: w8a16_gemm(x, ws_q[i % copies], scale, launch=lp, out=out,
+                                                                workspace=ws),
+                                 "marlin": lambda i: marlin_gemm(mls[i % copies], x)}
                         for impl, fn in impls.items():
                             g = graph_of(fn)
                             start_temp = wait_for_temp(nvml, a.start_temp)
@@ -199,9 +216,11 @@ def cmd_bench(a) -> None:
                             win = [s for s in samples if t0 <= s.t <= t1]
                             rec = {**common, "timestamp": datetime.now().isoformat(timespec="seconds"),
                                    "clock_mhz": clk, "shape": name, "k": k, "n": n, "m": m, "impl": impl,
+                                   "weight_copies": copies, "cold_bytes": copies * n * k,
                                    "launch": lp.__dict__ if impl == "triton" else None,
                                    "us_per_call": us, "gbs": n * k / us / 1e3,
                                    "pct_peak": n * k / us / 1e3 / PEAK_GBS,
+                                   "above_dram_peak": n * k / us / 1e3 > PEAK_GBS,
                                    "loop_s": t1 - t0, "calls": calls, "energy_j": e,
                                    "mean_power_w": e / (t1 - t0), "uj_per_call": e / calls * 1e6,
                                    "coverage": coverage(samples, t0, t1),
