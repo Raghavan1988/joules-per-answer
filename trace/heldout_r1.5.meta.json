@@ -1,0 +1,21 @@
+{
+  "workload": "gsm8k",
+  "n": 200,
+  "rate_req_per_s": 1.5,
+  "seed": 1,
+  "max_tokens": 512,
+  "arrival_seed": 0,
+  "n_excluded": 200,
+  "dataset": "openai/gsm8k main test",
+  "dataset_revision": "740312add88f781978c0658806c59bc2815b9866",
+  "tokenizer": "Qwen/Qwen3-4B",
+  "prompt_tokens_min": 72,
+  "prompt_tokens_mean": 108.775,
+  "prompt_tokens_max": 233,
+  "expected_duration_s": 138.249561,
+  "note": "frozen after Phase 1; never regenerate",
+  "excluded_from": [
+    "trace/trace_r1.5.jsonl",
+    "trace/trace.jsonl"
+  ]
+}
