@@ -431,3 +431,9 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   1–4 fewer answers right per run (90–91.5% vs 91.5–94%); one screen is not enough to call that an accuracy effect.
 - **Decision: config B = FP8 + `--linear-backend marlin` @ 650 MHz (driver 660), 56.11 J/correct, −37.8% vs A.**
   CUTLASS @ 750 is rejected: it does not reliably pass latency. Kernel C must beat B's range [55.09, 56.67].
+
+**2026-12-19 Step 6a: profile config B (FP8 Marlin @ 650 MHz)**
+- Hypothesis: Marlin's per-layer GEMMs hold more DRAM bandwidth at low clock than CUTLASS FP8 did at 900 MHz (54%), and there
+  is no activation-quant kernel.
+- Predicted: per-layer weight GEMMs at 60–70% of the 561 GB/s read peak; no `scaled_fp8_quant`/per-token quant kernels;
+  weight GEMMs ≥ 75% of kernel time; step time ~15–17 ms.
