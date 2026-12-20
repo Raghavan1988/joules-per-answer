@@ -402,3 +402,8 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 **2026-12-19 B search: FP8 + Marlin @ 650 MHz** (screen)
 - Hypothesis: Marlin's ~0.7 s p95 advantage lets it pass latency below 750 MHz, where CUTLASS fails (600: 10.57 s).
 - Predicted: p95 ~9.0 s (borderline vs the 9.18 s cap), ~69–70 W, J/correct ~53–54, i.e. a few % below CUTLASS @ 750 if it passes.
+- Measured: Marlin @ 660 (driver step for 650; `marlin-clk650-20261219-214301-c36fa1`): 70.9 W, 10,130 J, p95 8.67 s,
+  acc 92.5%, **54.8 J/correct (+39.3%)**, PASS.
+- Against prediction: passed with more slack than predicted (0.51 s vs ~0.2 s); 70.9 W and 54.8 J/correct are in range.
+- Interpretation: new best screen. Energy is 2.4% below CUTLASS @ 750 (10,130 vs 10,384 J), a single run each, so it is
+  not yet a real difference. B candidates: Marlin @ 660 and CUTLASS @ 750; decide on 3 repeats.
