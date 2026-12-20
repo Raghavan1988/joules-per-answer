@@ -144,7 +144,7 @@ Proposed reporting, which keeps plan.md's rule:
 - **Fair-comparison control:** B itself was already tuned to its lowest passing clock, so C\* vs B compares two configs
   each at its own best clock.
 
-**This needs the user's decision before any kernel result is seen.**
+**Decided by the user, 2026-12-19, before any kernel result: report both C (headline) and C\* (separately).**
 
 ## 8. Falsifiable predictions
 
@@ -183,6 +183,6 @@ and the secondary arrival pattern (3 req/s).
 - [x] B profiled at its clock (`profile-marlin-clk650-20261219-222109`).
 - [x] Marlin W8A16 checked; it is in B, not C.
 - [x] Kernel-registration hook exists in vLLM 0.35.0.
-- [ ] **User decision on §7.1** (C vs C\* reporting).
-- [ ] **User approval to build the held-out sets** (Step 6b).
+- [x] User decision on §7.1: report both C and C\* (2026-12-19).
+- [x] User approved building the held-out sets (2026-12-19).
 - [ ] Confirm the four linear shapes from the loaded model before writing the microbenchmark.
