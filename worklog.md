@@ -503,3 +503,30 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Re-tune at 660 MHz, cold weights (`kernel/tuned.json`, M = 8): qkv 349 GB/s (62%), o 293 (52%), gate_up 386 (69%),
   down 343 (61%). Every shape is below the DRAM peak (valid). Well short of the ≥ 75% predicted for prediction 1. Marlin
   under the same cold conditions is measured by `bench` next.
+
+**2026-12-20 Step 6c: W8A16 Triton vs Marlin microbenchmark** (`kernelbench-20261220-140307`, `results/kernel_bench.jsonl`)
+- Setup: cold weights (≥ 256 MiB rotation), CUDA graphs of 50 calls, 5 s energy loop each, clocks 1800/1200/900/660/500,
+  M = 1/4/8/10, 4 discovery shapes. 160 records, none above the DRAM peak, sample coverage 1.0 everywhere.
+- Sum over the 4 linears of one layer (M = 1–8):
+
+  | Clock | Triton time vs Marlin | Triton energy/call vs Marlin |
+  |---|---|---|
+  | 1800 (power-limited, ~1.4–1.5 GHz real) | −5.2 to −5.5% | −1.0 to −2.1% |
+  | 1200 | −7.9 to −8.4% | **+6.7 to +9.8%** |
+  | 900 | −8.3 to −8.8% | **+2.6 to +8.3%** |
+  | 660 | −10.2 to −10.5% | **+4.5 to +6.3%** |
+  | 500 (510 real) | −10.2 to −10.7% | **+4.4 to +8.2%** |
+
+  Per shape at 660: Triton 52–68% of peak vs Marlin 42–64%. Triton draws +8 to +20 W more while running.
+- Against the predictions (PROPOSAL §8):
+  1. ≥ 75% of peak at 660 (Marlin ≤ 60%): **REJECTED.** Triton reaches 52–68%. Faster than Marlin, but well short.
+  2. Advantage grows as the clock falls: **holds weakly** (−5% at 1800 → −10% at 660, flat to 500).
+  3. ≤ Marlin + 2 W and ≥ 25% less energy per GEMM: **REJECTED.** +8 to +20 W, and +4 to +10% energy per GEMM at ≤ 1200 MHz.
+- Interpretation:
+  - Same pattern as Marlin vs CUTLASS: the speed is bought with power. The kernel moves the same bytes ~10% faster
+    but spends more SM energy per byte (M is always padded to 16 rows, plus split-K partial traffic and more CTAs).
+  - The C* route fails on this evidence. Triton @ 500 MHz matches Marlin @ 660 on GEMM time (307 vs 319 µs per layer,
+    M = 1), but still uses +4–8% energy per layer. A lower clock cannot recover energy the kernel spends per byte.
+  - **Kernel gate (proposal predictions 1 and 3) fails.** Per plan.md this is the "isolated gains vanish /
+    explained limit" outcome unless a design that LOWERS energy per byte is found. Integration is not worth starting
+    on this version. Decision needed from the user.
