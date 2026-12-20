@@ -30,6 +30,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(J, "REPO", tmp_path)
     monkeypatch.setattr(J, "HASH_FILE", tmp_path / "judge.sha256")
     monkeypatch.setattr(J, "MANIFEST_FILE", tmp_path / "experiment.json")
+    monkeypatch.setattr(J, "WORKLOAD_DIR", tmp_path / "workloads")
     make_trace(tmp_path)
     return tmp_path
 
@@ -367,3 +368,89 @@ def test_j_per_correct_uses_judge_integral_not_reported_claim(repo, base):
     v = J.judge_record(_with_reported(rec, 1.5), base)          # over-reporting is allowed but must not move the rank
     assert v["passed"]
     assert math.isclose(v["j_per_correct"], ref / v["metrics"]["n_correct"])
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Extra workloads (held-out / secondary traces), each with its own frozen stock baseline (added 2026-12-19)
+# ---------------------------------------------------------------------------------------------------------------------
+@pytest.fixture
+def frozen(repo, base_recs):
+    J.freeze(write_jsonl(repo / "results" / "baseline.jsonl", base_recs))
+    return repo
+
+
+def heldout_recs(repo, k=3, **kw):
+    trace = make_trace(repo, n=30, name="heldout.jsonl")
+    return trace, [fake_run(repo, f"ho{i}", trace_path=trace, latency=1.0 + 0.02 * i, wrong_every=10, **kw)
+                   for i in range(k)]
+
+
+def test_workload_freeze_then_judges_against_its_own_baseline(frozen):
+    trace, recs = heldout_recs(frozen)
+    bfile = write_jsonl(frozen / "results" / "baseline_ho.jsonl", recs)
+    J.freeze_workload("ho", bfile)
+    assert J.frozen_status() == "frozen, hash OK"
+    # records appended later never move the frozen thresholds
+    late = fake_run(frozen, "ho-late", trace_path=trace, wrong_every=10)
+    write_jsonl(bfile, recs + [late])
+    assert [r["run_id"] for r in J.load_baseline(bfile)] == ["ho0", "ho1", "ho2"]
+    base = J.baseline_stats(J.load_baseline(bfile))
+    assert failed(fake_run(frozen, "ho-cand", trace_path=trace, latency=1.01, wrong_every=10), base) == []
+    # a run on the PRIMARY trace is a different experiment for this baseline
+    assert "integrity" in failed(fake_run(frozen, "prim", latency=1.0, wrong_every=10), base)
+
+
+def test_primary_baseline_still_uses_primary_manifest(frozen, base_recs):
+    _, recs = heldout_recs(frozen)
+    J.freeze_workload("ho", write_jsonl(frozen / "results" / "baseline_ho.jsonl", recs))
+    bfile = frozen / "results" / "baseline.jsonl"
+    assert [r["run_id"] for r in J.load_baseline(bfile)] == ["base0", "base1", "base2"]
+
+
+def test_unfrozen_extra_trace_is_refused_after_freeze(frozen):
+    _, recs = heldout_recs(frozen)
+    bfile = write_jsonl(frozen / "results" / "baseline_ho.jsonl", recs)
+    with pytest.raises(SystemExit, match="no frozen manifest"):
+        J.load_baseline(bfile)
+
+
+def test_freeze_workload_needs_frozen_primary(repo):
+    _, recs = heldout_recs(repo)
+    with pytest.raises(SystemExit, match="must be frozen"):
+        J.freeze_workload("ho", write_jsonl(repo / "results" / "baseline_ho.jsonl", recs))
+
+
+def test_freeze_workload_refuses_overwrite_and_primary_trace(frozen, base_recs):
+    _, recs = heldout_recs(frozen)
+    bfile = write_jsonl(frozen / "results" / "baseline_ho.jsonl", recs)
+    J.freeze_workload("ho", bfile)
+    with pytest.raises(SystemExit, match="already frozen"):
+        J.freeze_workload("ho", bfile)
+    with pytest.raises(SystemExit, match="already has a frozen baseline"):
+        J.freeze_workload("again", bfile)
+    with pytest.raises(SystemExit, match="already has a frozen baseline"):
+        J.freeze_workload("prim", frozen / "results" / "baseline.jsonl")
+
+
+def test_freeze_workload_refuses_unqualified_or_other_experiment(frozen):
+    _, recs = heldout_recs(frozen, k=2)
+    with pytest.raises(SystemExit, match="not qualified"):
+        J.freeze_workload("ho", write_jsonl(frozen / "results" / "b2.jsonl", recs))
+    _, recs = heldout_recs(frozen)
+    for r in recs:
+        r["vllm_version"] = "9.9.9"
+    with pytest.raises(SystemExit, match="different experiment"):
+        J.freeze_workload("ho", write_jsonl(frozen / "results" / "b3.jsonl", recs))
+    assert not (frozen / "workloads" / "ho.json").exists()
+
+
+def test_editing_or_adding_a_workload_manifest_is_a_mismatch(frozen):
+    _, recs = heldout_recs(frozen)
+    J.freeze_workload("ho", write_jsonl(frozen / "results" / "baseline_ho.jsonl", recs))
+    f = frozen / "workloads" / "ho.json"
+    f.write_text(f.read_text().replace("ho2", "ho9"))
+    assert "MISMATCH" in J.frozen_status()
+    f.write_text(f.read_text().replace("ho9", "ho2"))
+    assert J.frozen_status() == "frozen, hash OK"
+    (frozen / "workloads" / "sneaky.json").write_text(f.read_text())
+    assert "MISMATCH" in J.frozen_status()
