@@ -483,3 +483,9 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Purpose: H1's own frozen stock baseline, taken before any kernel result.
 - Predicted: same arrival schedule and similar prompts (mean 108.8 vs 104.1 tokens), so mean power ~114 W and energy ~16,000 J
   like the primary. Accuracy 87–93% (different questions); J/correct 87–94; max deviation < 2%, so it qualifies.
+- Measured (judge, frozen as `judge/workloads/heldout-r1.5.json`): `baseline-20261220-135110-0c380e`, `-135416-`, `-135715-`:
+  114.2–114.3 W, 16,682–16,709 J, acc 93–94%, p95 7.92–7.94 s. **Mean 89.1 J/correct [88.8, 89.7], max dev 0.7%: QUALIFIED.**
+- Against prediction: power, J/correct and spread as predicted. Accuracy 93.7% sits at the top of the 87–93% guess (the
+  primary's is 89.8%), so these questions are a little easier. The window is 146 s vs ~142 s.
+- Kernel code written meanwhile (CPU only): `kernel/w8a16.py`, `kernel/check_w8a16.py`, `kernel/bench_w8a16.py`,
+  `tests/test_w8a16_plan.py`. No kernel result has been seen yet; H1 was frozen first.
