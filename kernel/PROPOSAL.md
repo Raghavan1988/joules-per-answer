@@ -1,141 +1,188 @@
-# Kernel proposal (Step 6a) — DRAFT
+# Kernel proposal (Step 6a)
 
-Status: **draft, 2026-12-19.** No kernel code until this is final. Config B is not settled yet: FP8 at 600/750 MHz
-is running, then 3 repeats. Sections marked **TBD(B)** get filled from those runs. Every number below names its
-run_id or profile, and comes from `worklog.md` → `results/*.jsonl`. "Modelled" marks numbers computed from the
-Qwen3-4B config rather than measured.
+Status: **final for review, 2026-12-19.** No kernel code until the user accepts it. Every measured number names its
+run_id or profile and comes from `worklog.md` → `results/*.jsonl` / `results/profile.jsonl`. "Modelled" marks numbers
+computed from the Qwen3-4B config plus measured kernel times, not measured directly.
 
 ## 1. Summary
 
-**Target: the per-layer FP8 weight GEMM at decode batch sizes (≈1–9), when the graphics clock is low.**
-At 900 MHz, vLLM's FP8 CUTLASS linears fall from 81% to 54% of the measured DRAM read peak. A W8A16 Triton GEMM that
-stays memory-bound at low clock (FP8 weights dequantized in registers, bf16 activations, no activation-quant
-kernel) would give back step time. That time is spent on an even lower clock, at the **same** latency budget.
+- **Operation:** the 144 per-layer FP8 weight GEMMs at decode batch sizes (1–10), at a low graphics clock.
+- **Gap:** at B's clock (660 MHz), vLLM's Marlin W8A16 GEMMs reach only **53% of the measured DRAM read peak**. They take
+  12.15 ms of an 18.25 ms decode step.
+- **Kernel:** a Triton W8A16 decode GEMM: FP8 weights converted to bf16 in registers, bf16 activations, a split-K layout
+  shaped for M ≤ 16. It must stay near peak bandwidth at low clock **without drawing more power at the same clock**.
+- **How it saves energy:** not through speed. The energy window is fixed by the trace schedule, and the GPU is busy
+  ~99% of it (§3.3). Faster steps only save energy if they are spent on a lower clock at the same latency budget, or if
+  they lower power at the same clock.
+- **Expected size:** modest. Below ~900 MHz, each 100 MHz is worth only ~2–4 W. The realistic room beyond B is
+  **~3–6% J/correct** (§7).
 
-The energy saving comes from the lower clock, not from speed: the energy window is fixed by the trace schedule, and the
-GPU is busy for about 99% of it (§3.3).
+## 2. Configs, and the path that actually runs
 
-## 2. The path that actually runs
-
-| | Config A (stock) | Config B candidate (FP8 @ 900 MHz) |
+| | A (stock, frozen baseline) | **B (decided 2026-12-19)** |
 |---|---|---|
-| Linears (144) | CUTLASS bf16 wmma + cuBLAS gemv | `CutlassFP8ScaledMMLinearKernel`, W8A8, per-tensor scales |
-| Activation quant | — | fused amax/scale kernel before each FP8 GEMM |
-| lm_head, embedding | bf16 | bf16 (vLLM does not quantize them) |
-| Attention | FlashAttention 2 split-KV + `reshape_and_cache` | same |
-| Execution | CUDA graphs (decode) | CUDA graphs (decode) |
+| Flags | baseline command | `--quantization fp8 --linear-backend marlin`, clock locked at 650 MHz (driver 660) |
+| Linears (144) | CUTLASS bf16 wmma + cuBLAS gemv | `MarlinFP8ScaledMMLinearKernel`, W8A16, per-tensor weight scale |
+| Activation quant | none | none (log: "runs … activations as unquantized") |
+| lm_head, embedding | bf16 | bf16 (CUTLASS bf16 wmma for lm_head) |
+| Attention | FlashAttention 2 split-KV + `reshape_and_cache_flash` | same |
+| Execution | CUDA graphs (FULL_AND_PIECEWISE) | same |
+| J/correct (3 repeats) | 90.2, range [89.9, 90.7] | **56.11, range [55.09, 56.67], −37.8%** |
 
-Source: the server logs and the nsys profiles `profile-stock-20261210-222509` and `profile-fp8-20261210-222940`.
-vLLM 0.35.0. `ncu` is unavailable (performance counters are restricted to root), so bandwidth = modelled bytes ÷
-nsys kernel time, compared against the measured read peak of 561.3 GB/s (`kernel/bw_peak.py`).
+B's repeats: `marlin-clk650-20261219-215914-c36fa1`, `-220559-`, `-221336-` (3/3 PASS, p95 8.66–8.83 s, cap 9.18 s).
+FP8 CUTLASS @ 750 MHz tied on mean (56.14) but failed latency in 2 of 3 repeats, so it was rejected.
+
+Method: Nsight Systems kernel times plus modelled bytes. `ncu` is unavailable (GPU performance counters are restricted
+to root). Bandwidth = modelled bytes ÷ measured kernel time, against a measured read peak of 561.3 GB/s (`kernel/bw_peak.py`).
+vLLM 0.35.0.
 
 ## 3. Where time goes
 
 ### 3.1 Share of GPU kernel time
 
-| Category | A, default clock | FP8, default clock |
-|---|---|---|
-| Weight GEMMs | 90.0% | 71.8% (per-layer) + 12.8% (lm_head) |
-| Attention | 6.2% | 8.0% |
-| Activation quant | — | 4.1% |
-| Norms / copies / other | ~3.6% | rest |
+| Category | A @ default | FP8 CUTLASS @ default | **B: Marlin @ 660** |
+|---|---|---|---|
+| Per-layer weight GEMMs | 90.0% (all GEMMs) | 71.8% | **66.2%** |
+| lm_head (bf16) | (included above) | 12.8% | 10.4% |
+| Attention | 6.2% | 8.0% | **14.4%** |
+| Activation quant | – | 4.1% | – |
+| Norms | 2.1% | – | 4.8% |
+| Copies / activation / other | ~1.6% | rest | 3.4% |
 
-These are shares of time. Time share is not energy share, and this proposal does not assume it is (§5).
+These are shares of time. Time share is not energy share, and this proposal does not assume it is.
+Profiles: `profile-stock-20261210-222509`, `profile-fp8-20261210-222940`, `profile-marlin-clk650-20261219-222109`.
 
-### 3.2 Per decode step, and what the clock does
+### 3.2 Per decode step
 
-| | bf16 default | bf16 900 | FP8 default | FP8 900 |
-|---|---|---|---|---|
-| Kernel time per step | 17.01 ms | 24.92 ms | 11.07 ms | 17.43 ms |
-| Weight-GEMM time per step | 15.31 ms | 21.24 ms | 9.36 ms | 13.80 ms |
-| Per-layer GEMM bandwidth (% of read peak) | 94% | 67% | 81% | **54%** |
-| lm_head bandwidth | – | – | 98% | 76% |
-| Mean running batch | 5.9 | 8.6 | 4.0 | 6.2 |
+| | bf16 default | bf16 900 | FP8 CUTLASS default | FP8 CUTLASS 900 | **B: Marlin 660** |
+|---|---|---|---|---|---|
+| Kernel time per step | 17.01 ms | 24.92 ms | 11.07 ms | 17.43 ms | **18.25 ms** |
+| Weight-GEMM time per step | 15.31 ms | 21.24 ms | 9.36 ms | 13.80 ms | **14.10 ms** |
+| Per-layer GEMM bandwidth | 94% | 67% | 81% | 54% | **53%** |
+| lm_head bandwidth | – | – | 98% | 76% | 71% |
+| Mean running batch | 5.9 | 8.6 | 4.0 | 6.2 | 6.5 |
 
-Modelled bytes per step: 8.04 GB (bf16), 4.41 GB (FP8 linears + bf16 lm_head). KV is ~3% of bytes on this trace.
+Modelled bytes per step at B: 4.41 GB (per-layer linears 3.64 GB FP8 + lm_head 0.78 GB bf16). KV is ~3% of bytes.
 
 ### 3.3 Why speed alone saves nothing here
 
-At 1.5 req/s, kernels occupy 59.0–59.5 s of each 60 s profiled window, at both bf16 and FP8. Faster steps finish
-requests sooner, but there is nearly always a request in flight, so the GPU keeps stepping. Whole-run energy ≈ mean
-power × a ~142 s window set by the schedule. The clock sweep shows this directly: at a fixed model, J/correct tracks
-mean power (FP8: 74.5 W @ 900 → 57.7 J/correct; 109.2 W @ 1800 → 83.0).
+- At 1.5 req/s, kernels occupy 59.0–59.5 s of every 60 s profiled window, for bf16, CUTLASS FP8 and Marlin alike.
+- Whole-run energy ≈ mean power × a ~142 s window set by the arrival schedule.
+- The FP8 clock sweep shows J/correct tracking mean power: 66.9 W @ 600 → 51.9; 72.4 W @ 750 → 55.5; 74.5 W @ 900 → 57.7;
+  109.2 W @ 1800 → 83.0.
+- **Marlin vs CUTLASS** shows the catch. Marlin is ~0.7 s faster at p95 at the same clock, but it drew the same power at
+  750 MHz (72.4 W both) and more at 900 MHz (77.3 vs 74.5 W). It saved energy only by passing latency at 660 MHz, where
+  CUTLASS failed.
 
 ## 4. Candidates screened
 
-| Candidate | Modelled share of step time it could remove | Decision |
+| Candidate | What it could remove at B (modelled) | Decision |
 |---|---|---|
-| FP8-KV attention | ≤ ~4% (attention is 6–8%; KV is ~3% of bytes). vLLM already has FP8-KV paths, and FP8-KV at default clock showed no energy change (16,018 vs 16,049 J). | Reject: too small, already exists |
-| bf16 GEMM, faster | ≤ ~6% at default clock (already 94% of peak) | Reject: config B uses FP8 |
-| FP8 lm_head | ~6% at default clock, with a logit-accuracy risk | Reject for now; possible later ablation |
-| Fused norms / gate-up + SiLU | norms 2.1%, activation 0.4% | Reject: too small |
-| **FP8 weight GEMM (W8A16) that stays memory-bound at low clock** | at 900 MHz: linears 11.99 → ~7.2 ms/step at 90% of peak (modelled), plus ~0.9 ms from dropping activation quant | **Pick** |
+| **Per-layer W8A16 GEMM that stays near peak at low clock** | 12.15 → ~7.2 ms/step at 90% of peak: **−4.9 ms, ~27% of step time** | **Pick** |
+| Attention (FA2 split-KV) at low clock | 14.4% of time, ~2.6 ms/step; KV is only ~3% of bytes, so the loss is compute/latency-bound, not bytes | Second target; not now |
+| FP8-KV attention | ≤ ~4%; FP8-KV at default clock showed no energy change (16,018 vs 16,049 J) | Reject |
+| FP8 lm_head | 0.78 → 0.39 GB/step, ~0.8 ms at B; logit-accuracy risk | Optional later ablation |
+| Fused norms / SiLU | norms 4.8% (already Inductor-fused Triton), activation 0.8% | Reject: small, already fused |
+| bf16 GEMM, faster | B does not use bf16 | Reject |
 
 ## 5. What vLLM already does, and the remaining gap
 
-- vLLM on sm_89 runs FP8 linears as CUTLASS W8A8: it quantizes activations per step (a separate kernel), then runs a
-  scaled-mm. At default clock this reaches 81% of peak, close to well-tuned. **The gap shows up at low clock**: 54% at
-  900 MHz. The SM side (issue rate, dequant/scale math, tile setup) becomes the limit.
-- **Checked 2026-12-19 (vLLM 0.35.0 source):** vLLM already ships a weight-only FP8 GEMM, `MarlinFP8ScaledMMLinearKernel`
-  (W8A16, needs sm ≥ 75). It is in the CUDA FP8 kernel list after CUTLASS, so auto-selection picks CUTLASS on sm_89.
-  `--linear-backend marlin` forces it (other values include `triton` and `humming`). This is an existing feature,
-  so **it belongs in config B's search, not in C**. Next: screen FP8 + `--linear-backend marlin` at 900 MHz, and run an nsys
-  profile. If Marlin holds ≥ 85% of peak at low clock, this proposal loses most of its point. Then the target becomes
-  whatever Marlin leaves, or the "explained limit" outcome in plan.md.
-- Integration hook confirmed: `vllm/model_executor/kernels/linear/__init__.py` has a function that appends a kernel class to
-  the per-platform FP8 kernel list (`kernel_type == "fp8"`).
-- Remaining difference to test: a decode-shaped kernel (M ≤ 16, split-K over the long dimension, many CTAs in flight
-  per SM, weights streamed once, dequant in registers) that needs fewer SM cycles per byte than the general CUTLASS tile.
+- **CUTLASS W8A8** (the default for FP8 on sm_89): converts activations to FP8 with a separate kernel each step, then
+  runs FP8 tensor cores. 81% of peak at default clock, 54% at 900 MHz.
+- **Marlin W8A16** (`--linear-backend marlin`, already in B): no activation conversion; converts FP8 weights to bf16
+  in registers; tuned for small M. It is faster than CUTLASS at low clock, but its per-layer GEMMs still reach only
+  **53% of peak at 660 MHz**. Its speed edge comes from dropping activation conversion, not from better bandwidth.
+- **The remaining gap:** at low clock, neither kernel issues memory loads fast enough to saturate DRAM. The SMs are the
+  bottleneck: address math, weight conversion, tile setup and reduction cost too many cycles per byte. The bet is that a kernel
+  shaped for this case (M ≤ 16, wide split-K so every SM has many independent loads in flight, minimal conversion math,
+  one pass over the weights) needs fewer SM cycles per byte.
+- **Integration hook (checked in the 0.35.0 source):** `vllm/model_executor/kernels/linear/__init__.py` can append a
+  kernel class to the CUDA FP8 kernel list. `--linear-backend` already selects among registered kernels.
 
-## 6. Design (first version; one operation)
+## 6. Design (one operation)
 
-- Triton kernel, `y = x @ dequant(W_fp8)ᵀ`, with x bf16 [M, K], M ∈ {1..16}, and per-tensor (later per-channel) weight scale.
-- Split-K with an fp32 reduction. Block sizes tuned per (N, K) of Qwen3-4B's four linear shapes (qkv, o, gate_up,
-  down) on the discovery set only.
-- Reuses vLLM's existing FP8 weights unchanged (same checkpoint bytes), so quality should match the FP8 path to within
-  rounding. The activations are not quantized, so it is slightly *more* precise than W8A8.
-- Integration: a custom linear method registered through vLLM's plugin/quantization hook, replacing
-  `CutlassFP8ScaledMMLinearKernel` for the 144 linears only. The kernel must be captured inside the decode CUDA graphs:
-  verify in nsys that the Triton kernel appears in graph replays and the CUTLASS kernels do not.
-- No change to frozen flags. C = B's command line + the plugin.
+- Triton kernel `y = x @ dequant(W_fp8)ᵀ`: x bf16 [M, K], M ∈ 1..16, FP8 e4m3 weights, per-tensor scale (the scale is applied once per output, not per element).
+- Weights are streamed once with wide vector loads. Split-K gives ≥ 2–4 CTAs per SM on each of the four shapes (qkv 2560×6144,
+  o 4096×2560, gate_up 2560×19456, down 9728×2560; to be confirmed from the loaded model). The reduction is in fp32.
+- Weight conversion: FP8 → bf16 in registers with the cheapest exact conversion available on sm_89.
+- Block sizes are tuned per shape on the **discovery set only** (§9). Optional: tune for measured energy instead of time.
+- Same weight bytes as B's FP8 weights. Activations stay bf16, so precision matches Marlin W8A16.
+- **Integration:** a kernel class registered with vLLM's FP8 kernel list at server start, through a vLLM plugin. It
+  replaces Marlin for the 144 linears only. It must run inside the decode CUDA graphs; nsys must show it in graph replays and
+  no Marlin kernels.
 
 ## 7. Bound on the end-to-end benefit
 
-- Step time at the B clock (modelled, FP8 @ 900): 17.43 → ~11.6 ms if the linears reach ~90% of peak and activation
-  quant is gone. That is about FP8 @ default-clock speed, at 900 MHz.
-- That latency slack is then spent on a lower clock, keeping C's p95 ≤ B's p95 (or within the same judge cap).
-- **TBD(B):** the energy bound is `1 − P(clock_C)/P(clock_B)` at matched latency. Known points: FP8 900 MHz 74.5 W,
-  1200 MHz 82.5 W. The power at 600/750 MHz comes from the sweep now running. If B ends up at 600–750 MHz, the room
-  below it may be small, or the clock floor may bind. If so, say it.
-- Upper limit for planning: the clock sweep shows ~8% J/correct per 300 MHz step at the low end (FP8: 63.1 → 57.7, 1200 → 900).
-- Integration cost: about 2–3 days (kernel + tests + plugin + graph capture check) of the ~6 working days to 24 Dec.
+**Mechanism (modelled):** at 660 MHz, step time goes 18.25 → ~13.3 ms if the per-layer GEMMs reach 90% of peak. That is
+the speed CUTLASS FP8 had at roughly 1200 MHz (p95 5.63 s there), so the latency cap (9.18 s) should then bind at a
+clock well below 660 MHz.
+
+**Energy (measured power points, FP8):** 600 MHz 66.9 W; 660 MHz 70.5–71.4 W (B repeats); 750 MHz 72.4 W.
+
+| Where C ends up passing latency | Power vs B (~71 W) | Expected J/correct saving vs B |
+|---|---|---|
+| 600 MHz | 66.9 W | ~5–6% |
+| ~500 MHz | unmeasured; extrapolated ~62–64 W | ~10% (needs measuring) |
+| same clock as B (660) | same or higher | ~0 (Marlin's lesson) |
+
+- About 65 W at 600 MHz does not scale with the graphics clock (memory, caches, display), so savings shrink quickly below that.
+- **Realistic expectation: 3–6% beyond B.** That is enough to fall below B's range (needs < 55.09 J/correct) only if
+  the kernel lets the run pass latency at ≤ ~600 MHz and does not raise power there.
+- **Integration cost:** about 2–3 days (kernel, tests, plugin, graph-capture check) of the ~5 working days to 24 Dec.
+
+### 7.1 Conflict with plan.md that needs a decision
+
+plan.md defines **C = B's settings unchanged + kernel** as the headline (`1 − E_C/E_B`), and says "any joint retuning
+after adding the kernel is reported separately". Under §3.3, C at B's own clock is expected to save **~0**: the kernel's
+benefit only appears once the clock is lowered, and that is a settings change.
+
+Proposed reporting, which keeps plan.md's rule:
+- **C (headline, per plan.md):** B's flags and 660 MHz + kernel. Expected ≈ 0, possibly slightly negative or positive.
+  Reported as is.
+- **C\* (retuned, reported separately):** the kernel at the lowest clock that passes the judge, found on the discovery set.
+  This is where the bet is tested.
+- **Fair-comparison control:** B itself was already tuned to its lowest passing clock, so C\* vs B compares two configs
+  each at its own best clock.
+
+**This needs the user's decision before any kernel result is seen.**
 
 ## 8. Falsifiable predictions
 
-1. **Isolated:** at 900 MHz and M ∈ {1, 4, 8}, the Triton W8A16 GEMM reaches ≥ 80% of the read peak on all four Qwen3-4B
-   shapes, while vLLM's CUTLASS FP8 reaches ≤ 60%. At default clock the two are within 10% of each other.
-   *Rejected if* the Triton kernel is also ≤ 65% at 900 MHz, i.e. the low-clock limit is not about the tile design.
-2. **Clock dependence:** the Triton kernel's advantage over CUTLASS grows as the clock falls (1800 → 1200 → 900 → 600).
+1. **Isolated GEMM (microbenchmark):** at 660 MHz and M ∈ {1, 4, 8, 16}, the Triton kernel reaches ≥ 75% of the read peak
+   on all four shapes, while Marlin reaches ≤ 60%. *Rejected if* the Triton kernel is also ≤ 60% at 660 MHz, i.e. the
+   low-clock limit is not fixable by tile design.
+2. **Clock dependence:** the Triton kernel's bandwidth advantage over Marlin grows as the clock falls (1800 → 1200 → 900 → 660 → 500).
    *Rejected if* the gap is flat or shrinks.
-3. **End to end:** C, at the lowest clock where its p95 is ≤ B's p95, has J/correct below the **range** of B's 3 repeats,
-   with the judge passing. *Rejected if* C at B's own clock does not cut step time by ≥ 20%, or C's best passing
-   point is inside B's range.
+3. **Power at the same clock:** at 660 MHz, isolated GEMM loops of the Triton kernel draw no more than +2 W over Marlin per
+   unit time, and ≥ 25% less energy per GEMM. *Rejected if* power rises in proportion to the speed-up (the Marlin pattern).
+4. **End to end (C\*):** C\* passes the judge 3/3 at a clock ≤ 600 MHz with J/correct below B's range (< 55.09).
+   *Rejected if* C at 660 MHz does not cut step time by ≥ 20% (nsys), or C\*'s best passing point is inside B's range.
+5. **Headline C (B's clock):** |1 − E_C/E_B| ≤ 2%. *Surprising if* C saves more than 2% at B's clock; that would mean the
+   faster kernel lowers power at a fixed clock.
 
-## 9. Validation plan (from plan.md 5b)
+## 9. Validation plan (plan.md 5b and 5c)
 
-1. Correctness against vLLM's FP8 op and a bf16 reference: the 4 real shapes × M ∈ {1..16}, plus edge cases (M = 1,
-   K not a multiple of the block, zero/large scales). Tolerance: max-abs relative error vs the bf16 reference no worse
-   than CUTLASS FP8's own error + 1e-3.
-2. Isolated microbenchmark: time and energy (10 Hz power over ≥ 10 s loops) at 4 clocks.
-3. Integration check under CUDA graphs (nsys).
-4. A/B/C on the primary trace, C with B's flags unchanged, 3 repeats interleaved with B.
-5. Ablations: (i) the kernel at B's clock (speed only), (ii) the kernel + lower clock, (iii) with/without activation quant
-   (W8A8 Triton variant), to separate the two sources.
-6. Held-out sets (Step 6b): need user approval before building them.
+**Discovery set:** the primary trace (`trace/trace_r1.5.jsonl`) and the profiled decode shapes (M 1–10, the 4 linear shapes).
+**Held-out sets (Step 6b, need user approval before building):** held-out GSM8K questions, held-out shapes (M 11–16, other K/N),
+and the secondary arrival pattern (3 req/s).
 
-## 10. Open items before this is final
+1. **Correctness:** compare with Marlin's output and with a bf16 reference (dequantized weights × bf16 activations)
+   on the 4 shapes × M ∈ 1..16, plus edge cases: M = 1, K not a multiple of the block, tiny and large scales. Tolerance:
+   relative max-abs error vs the bf16 reference ≤ Marlin's own error + 1e-3.
+2. **Isolated microbenchmark:** time, bandwidth and energy (10 Hz power over ≥ 10 s loops) at 1800, 1200, 900, 660, 500 MHz, vs Marlin.
+3. **Integration:** nsys shows the kernel in CUDA-graph replays and no Marlin kernels; one short trace run produces the same
+   accuracy band.
+4. **A/B/C:** C (B's clock) and C\* (lowest passing clock), each 3 repeats interleaved with B, frozen judge, raw evidence committed.
+5. **Ablations:** (i) kernel at B's clock (speed only); (ii) kernel at lower clocks (the clock curve); (iii) split-K on/off
+   and block size, to show which change gives the bandwidth.
+6. **Where it holds:** vary the clock (curve above), batch (held-out shapes) and arrival rate (secondary trace).
 
-- [ ] FP8 @ 600/750 MHz results (running), then B's 3 repeats.
-- [ ] Re-profile B if B's clock ≠ 900 MHz.
-- [x] Marlin W8A16 FP8 exists and is forced by `--linear-backend marlin` (§5). [ ] Screen + profile it at 900 MHz.
-- [x] Kernel-registration hook exists in 0.35.0 (§5).
+## 10. Open items
+
+- [x] Config B decided: FP8 Marlin @ 650 MHz, 56.11 J/correct, range [55.09, 56.67].
+- [x] B profiled at its clock (`profile-marlin-clk650-20261219-222109`).
+- [x] Marlin W8A16 checked; it is in B, not C.
+- [x] Kernel-registration hook exists in vLLM 0.35.0.
+- [ ] **User decision on §7.1** (C vs C\* reporting).
+- [ ] **User approval to build the held-out sets** (Step 6b).
+- [ ] Confirm the four linear shapes from the loaded model before writing the microbenchmark.
