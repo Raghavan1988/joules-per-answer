@@ -118,10 +118,11 @@ def main(argv=None) -> None:
     p.add_argument("--quant", default=None, help="e.g. fp8 (vLLM online dynamic FP8)")
     p.add_argument("--model", default=None, help="e.g. Qwen/Qwen3-4B-AWQ")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p.add_argument("--extra", nargs=argparse.REMAINDER, help="extra raw args for vllm serve (must be last)")
     a = p.parse_args(argv)
 
     cfg = Config(clock_mhz=a.clock, quant=a.quant, label=f"profile-{a.label}",
-                 extra_args=["--profiler-config", json.dumps({"profiler": "cuda"})])
+                 extra_args=[*(a.extra or []), "--profiler-config", json.dumps({"profiler": "cuda"})])
     if a.model:
         cfg.model = a.model
     trace = Path(a.trace)
