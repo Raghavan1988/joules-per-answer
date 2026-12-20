@@ -370,3 +370,8 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   - The energy gain comes from spending that latency headroom on an even lower clock, not from speed itself.
   - Before the proposal: find where B really sits, because FP8 at 900 MHz still had 1.46 s of p95 slack. Run FP8 at
     600 and 750 MHz.
+
+**2026-12-19 Lever 1 extension: FP8 at 600 and 750 MHz** (screen)
+- Hypothesis: FP8 at 900 MHz left 1.46 s of p95 slack, so a lower clock can still pass latency and cut J/correct further.
+- Change: `--quant fp8`, clock locked at 600 and 750 MHz; all else baseline.
+- Predicted: 750 MHz passes, ~53–55 J/correct; 600 MHz is borderline on latency (p95 near the 1.25× cap).
