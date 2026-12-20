@@ -389,3 +389,12 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   bandwidth better than CUTLASS W8A8 at low clock.
 - Predicted: at 900 MHz p95 ≤ 7.0 s (CUTLASS 7.72 s), J/correct within ±3% of 57.7 (same clock ≈ same power);
   at 750 MHz p95 ~8.0 s, passing with more slack than CUTLASS. If Marlin is slower than CUTLASS, both p95s rise and 750 fails.
+- Measured (frozen judge; `results/sweep_marlin.jsonl`; server log confirms Marlin, activations unquantized):
+  - Marlin @ 750 (`marlin-clk750-20261219-212735-51e86e`): 72.4 W, 10,323 J, p95 8.20 s, acc 91.5%, 56.4 J/correct (+37.5%), PASS.
+  - Marlin @ 900 (`marlin-clk900-20261219-213059-5f0627`): 77.3 W, 10,964 J, p95 7.03 s, acc 91.0%, 60.2 J/correct (+33.2%), PASS.
+- Against prediction: Marlin is faster at low clock (p95 −0.67 s at 750, −0.69 s at 900) and passes 750 with 0.98 s slack
+  (CUTLASS 0.31 s). But at 900 it draws more power (77.3 vs 74.5 W): +4.4% J/correct, outside the ±3% guess. At 750 the
+  energy matches CUTLASS (10,323 vs 10,384 J); the J/correct gap is 4 fewer correct answers, within single-run noise.
+- Interpretation: Marlin trades its speed for power at the same clock; its only possible energy win is passing latency
+  at a clock between 600 and 750 where CUTLASS fails. Next: Marlin @ 650 screen, and an nsys profile of Marlin @ 750.
+  B candidate stays FP8 CUTLASS @ 750 (55.5) until then.
