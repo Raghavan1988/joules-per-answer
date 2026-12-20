@@ -1,0 +1,18 @@
+{
+  "name": "heldout-r1.5",
+  "identity": {
+    "trace_sha256": "1b07decd80889999f9d5f3762f89db23865bd61b2b1384abe5400db85059bd3c",
+    "vllm_version": "0.35.0",
+    "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+    "start_temp_threshold_c": 50.0,
+    "cpu_profile": "performance",
+    "gpu_power_limit_w": 115.0
+  },
+  "baseline_run_ids": [
+    "baseline-20261220-135110-0c380e",
+    "baseline-20261220-135416-0c380e",
+    "baseline-20261220-135715-0c380e"
+  ],
+  "baseline_file": "results/baseline_heldout_r1.5.jsonl",
+  "baseline_j_per_correct": 89.10624901981566
+}
