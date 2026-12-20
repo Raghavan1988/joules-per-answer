@@ -465,3 +465,14 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - H2: the existing 3 req/s trace. H3: microbenchmark shapes M 11–16.
 - **Blocker:** the frozen judge only loads the primary baseline's run_ids from `judge/experiment.json`, so it cannot judge
   H1/H2 against their own baselines. This needs a judge change, so I asked the user.
+
+**2026-12-19 Judge change (user-approved): per-trace frozen manifests**
+- Why: after the freeze the judge loaded only the primary baseline run_ids, so H1 (held-out questions) and H2 (3 req/s)
+  could not be judged against their own baselines.
+- Change: `judge/workloads/<name>.json` holds frozen extra-trace manifests, created only by `--freeze-workload NAME`
+  (needs a frozen primary with a matching hash, a qualified stock baseline, the same identity as the primary except the trace,
+  a trace not already frozen, and never overwrites). The hash file covers them too. Thresholds and checks are unchanged.
+- Checks: 7 new tests (142 pass). Old and new judge code give **byte-identical verdicts on all 33 existing trace records**
+  and an identical baseline. Re-frozen with `--freeze --refreeze`: `experiment.json` byte-identical (sha `30b71536…`),
+  judge.py sha `835f1586…` → `a563965e…`.
+- Next for H1/H2: stock A × 3 on each trace, then `--freeze-workload heldout-r1.5` / `r3`.
