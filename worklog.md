@@ -456,3 +456,12 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   Proposed reporting: C (headline, per plan.md) plus C* (retuned clock, reported separately). Awaiting the user's decision.
 - **User decisions (2026-12-19, before any kernel result):** (1) report both C (B's settings + kernel, headline per
   plan.md) and C* (kernel at its lowest passing clock, reported separately); (2) build the held-out sets for Step 6b.
+
+**2026-12-19 Step 6b: held-out sets declared and built** (`kernel/HELDOUT.md`, user-approved)
+- `trace/make_trace.py` gained `--exclude` and `--arrival-seed`. With neither given, the primary trace regenerates
+  byte-identical (checked).
+- H1: `trace/heldout_r1.5.jsonl`: 200 GSM8K test questions disjoint from the primary (0 overlap, checked), question seed 1,
+  same arrival schedule as the primary (checked). Prompt tokens 72–233, mean 108.8 (primary 71–179, mean 104.1).
+- H2: the existing 3 req/s trace. H3: microbenchmark shapes M 11–16.
+- **Blocker:** the frozen judge only loads the primary baseline's run_ids from `judge/experiment.json`, so it cannot judge
+  H1/H2 against their own baselines. This needs a judge change, so I asked the user.
