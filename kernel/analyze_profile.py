@@ -32,7 +32,7 @@ CATEGORIES = [
     ("activation", r"silu|act_and_mul|gelu"),
     ("rotary", r"rotary|rope"),
     ("sampling/logits", r"softmax|argmax|topk|top_k|sampl|logit|gumbel|log_softmax|reduce.*max|cub::"),
-    ("weight GEMM", r"gemm|gemv|sm\d+_xmma|cutlass|ampere_|cublas|matmul|splitk|s16816|tensorop|nvjet|_mm_"),
+    ("weight GEMM", r"marlin|gemm|gemv|sm\d+_xmma|cutlass|ampere_|cublas|matmul|splitk|s16816|tensorop|nvjet|_mm_"),
     ("copy/elementwise", r"elementwise|copy|fill|cat|index|scatter|gather|memcpy|vectorized"),
 ]
 
