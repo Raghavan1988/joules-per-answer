@@ -448,3 +448,9 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   The per-layer GEMMs still waste ~half the DRAM bandwidth. Modelled headroom: at 90% of peak they would take ~7.2 ms instead
   of 12.15 ms per step (−4.9 ms, ~27% of step time). Attention is now the second target (14.4%, ~2.6 ms/step).
   The kernel target stands: a W8A16 decode GEMM that stays near peak at low clock without drawing more power.
+
+**2026-12-19 Step 6a: kernel proposal written** (`kernel/PROPOSAL.md`)
+- Target: the per-layer W8A16 FP8 GEMM at low clock (Marlin at 53% of peak at 660 MHz). Expected 3–6% beyond B, only if
+  the kernel lets the run pass latency at ≤ ~600 MHz without more power.
+- Flagged a conflict with plan.md: C = B's settings unchanged is expected to save ~0, because the gain needs a lower clock.
+  Proposed reporting: C (headline, per plan.md) plus C* (retuned clock, reported separately). Awaiting the user's decision.
