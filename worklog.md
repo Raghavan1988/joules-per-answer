@@ -454,3 +454,5 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   the kernel lets the run pass latency at ≤ ~600 MHz without more power.
 - Flagged a conflict with plan.md: C = B's settings unchanged is expected to save ~0, because the gain needs a lower clock.
   Proposed reporting: C (headline, per plan.md) plus C* (retuned clock, reported separately). Awaiting the user's decision.
+- **User decisions (2026-12-19, before any kernel result):** (1) report both C (B's settings + kernel, headline per
+  plan.md) and C* (kernel at its lowest passing clock, reported separately); (2) build the held-out sets for Step 6b.
