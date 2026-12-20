@@ -61,6 +61,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 HASH_FILE = Path(__file__).with_name("judge.sha256")
 MANIFEST_FILE = Path(__file__).with_name("experiment.json")
+# Extra frozen manifests, one per additional trace (held-out questions, secondary arrival rate), added 2026-12-19 with
+# the user's approval. Each freezes THAT trace's own stock-baseline run_ids. Same checks and thresholds as the primary.
+WORKLOAD_DIR = Path(__file__).with_name("workloads")
 
 # =====================================================================================================================
 # FROZEN THRESHOLDS (plan.md "Judge"). Do not edit after the Phase 2 gate.
@@ -424,6 +427,14 @@ def load_baseline(baseline_file: Path) -> list[dict]:
     if not MANIFEST_FILE.exists():
         return recs
     manifest = json.loads(MANIFEST_FILE.read_text())
+    traces = {r.get("trace_sha256") for r in recs}
+    if manifest["identity"]["trace_sha256"] not in traces:
+        # Not the primary trace: use the frozen manifest of the extra workload whose trace this baseline file holds.
+        matches = [m for m in _workload_manifests().values() if m["identity"]["trace_sha256"] in traces]
+        if not matches:
+            raise SystemExit(f"no frozen manifest for the trace(s) in {baseline_file}; freeze its own stock baseline "
+                             f"with --freeze-workload NAME (needs the user's approval)")
+        manifest = matches[0]
     by_id = {r.get("run_id"): r for r in recs}
     missing = [rid for rid in manifest["baseline_run_ids"] if rid not in by_id]
     if missing:
@@ -494,8 +505,18 @@ def judge_record(rec: dict, base: dict) -> dict:
 # =====================================================================================================================
 # Freeze
 # =====================================================================================================================
+def _workload_manifests() -> dict:
+    """name -> manifest for every frozen extra workload (empty if none)."""
+    if not WORKLOAD_DIR.exists():
+        return {}
+    return {f.stem: json.loads(f.read_text()) for f in sorted(WORKLOAD_DIR.glob("*.json"))}
+
+
 def _hash_lines() -> str:
-    return f"{_sha256(Path(__file__))}  judge.py\n{_sha256(MANIFEST_FILE)}  experiment.json\n"
+    lines = f"{_sha256(Path(__file__))}  judge.py\n{_sha256(MANIFEST_FILE)}  experiment.json\n"
+    if WORKLOAD_DIR.exists():
+        lines += "".join(f"{_sha256(f)}  workloads/{f.name}\n" for f in sorted(WORKLOAD_DIR.glob("*.json")))
+    return lines
 
 
 def freeze(baseline_file: Path, refreeze: bool = False) -> None:
@@ -521,6 +542,42 @@ def freeze(baseline_file: Path, refreeze: bool = False) -> None:
     print(f"judge frozen:\n{HASH_FILE.read_text()}manifest: {manifest}")
 
 
+def freeze_workload(name: str, baseline_file: Path) -> None:
+    """
+    Freeze the stock baseline of an EXTRA trace (held-out / secondary) against the already-frozen judge. Same
+    qualification as the primary (>= 3 repeats within 5% of the mean). Its experiment identity must equal the
+    primary's except for the trace. Never overwrites an existing workload manifest.
+    """
+    if frozen_status() != "frozen, hash OK":
+        raise SystemExit(f"the primary judge must be frozen with a matching hash first ({frozen_status()})")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", name):
+        raise SystemExit(f"bad workload name {name!r}: use lower-case letters, digits, '.', '_' or '-'")
+    target = WORKLOAD_DIR / f"{name}.json"
+    if target.exists():
+        raise SystemExit(f"workload {name} is already frozen; frozen manifests are never overwritten")
+    recs = [r for r in _read_jsonl(baseline_file)
+            if r.get("kind", "trace") == "trace" and r.get("status", "ok") == "ok"]
+    base = baseline_stats(recs)
+    if not base["qualified"]:
+        raise SystemExit(f"baseline not qualified: {base['n_runs']} runs, max deviation "
+                         f"{base['j_per_correct_max_dev_pct']:.1f}% (need >= {BASELINE_MIN_RUNS} runs within "
+                         f"{BASELINE_MAX_DEV:.0%})")
+    primary = json.loads(MANIFEST_FILE.read_text())["identity"]
+    trace = base["identity"]["trace_sha256"]
+    if trace == primary["trace_sha256"] or any(m["identity"]["trace_sha256"] == trace
+                                               for m in _workload_manifests().values()):
+        raise SystemExit("this trace already has a frozen baseline")
+    diff = {k: base["identity"][k] for k in IDENTITY_FIELDS if k != "trace_sha256" and base["identity"][k] != primary[k]}
+    if diff:
+        raise SystemExit(f"workload baseline is a different experiment from the primary: {diff}")
+    manifest = {"name": name, "identity": base["identity"], "baseline_run_ids": base["run_ids"],
+                "baseline_file": str(baseline_file), "baseline_j_per_correct": base["j_per_correct"]}
+    WORKLOAD_DIR.mkdir(exist_ok=True)
+    target.write_text(json.dumps(manifest, indent=2) + "\n")
+    HASH_FILE.write_text(_hash_lines())
+    print(f"workload {name} frozen:\n{HASH_FILE.read_text()}manifest: {manifest}")
+
+
 def frozen_status() -> str:
     """'NOT FROZEN ...', 'frozen, hash OK' or '!!! HASH MISMATCH ...'."""
     if not HASH_FILE.exists():
@@ -540,6 +597,8 @@ def main(argv=None) -> None:
     p.add_argument("--json", action="store_true", help="machine-readable output (one JSON object on stdout)")
     p.add_argument("--freeze", action="store_true", help="write the manifest + hashes (Phase 2 gate only)")
     p.add_argument("--refreeze", action="store_true", help="with --freeze: overwrite an existing freeze")
+    p.add_argument("--freeze-workload", metavar="NAME",
+                   help="freeze --baseline as the stock baseline of an extra trace (needs the user's approval)")
     a = p.parse_args(argv)
     if not a.baseline:
         p.error("--baseline is required")
@@ -551,6 +610,9 @@ def main(argv=None) -> None:
         sys.exit(2)
     if a.freeze:
         freeze(Path(a.baseline), a.refreeze)
+        return
+    if a.freeze_workload:
+        freeze_workload(a.freeze_workload, Path(a.baseline))
         return
 
     base = baseline_stats(load_baseline(Path(a.baseline)))
