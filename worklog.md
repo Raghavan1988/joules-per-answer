@@ -383,3 +383,9 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Marlin check (vLLM 0.35.0 source): a weight-only FP8 GEMM (`MarlinFP8ScaledMMLinearKernel`) ships with vLLM and is forced by
   `--linear-backend marlin`; auto-selection picks CUTLASS. It is an existing feature, so it goes into B's search before
   the kernel proposal is final. Next: FP8 + Marlin screen at 750 and 900 MHz.
+
+**2026-12-19 B search: FP8 + Marlin W8A16 (`--linear-backend marlin`) at 750 and 900 MHz** (screen)
+- Hypothesis: Marlin streams FP8 weights with bf16 activations, so it skips activation quantization and may hold
+  bandwidth better than CUTLASS W8A8 at low clock.
+- Predicted: at 900 MHz p95 ≤ 7.0 s (CUTLASS 7.72 s), J/correct within ±3% of 57.7 (same clock ≈ same power);
+  at 750 MHz p95 ~8.0 s, passing with more slack than CUTLASS. If Marlin is slower than CUTLASS, both p95s rise and 750 fails.
