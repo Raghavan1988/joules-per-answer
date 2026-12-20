@@ -82,7 +82,9 @@ def prompt_tokens(tok, messages: list[dict]) -> int:
     return n
 
 
-def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revision: str) -> tuple[list[dict], dict]:
+def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revision: str,
+          exclude: frozenset = frozenset(), arrival_seed: int | None = None) -> tuple[list[dict], dict]:
+    """`exclude`: dataset indices never sampled (held-out sets). `arrival_seed`: defaults to `seed`."""
     if n <= 0 or not (rate > 0) or max_tokens <= 0:
         raise ValueError(f"need n > 0, rate > 0, max_tokens > 0 (got n={n}, rate={rate}, max_tokens={max_tokens})")
     from transformers import AutoTokenizer
@@ -91,8 +93,11 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revisi
     test = load_gsm8k("test", revision)
     if n > len(test):
         raise ValueError(f"n={n} exceeds the {len(test)} GSM8K test questions")
-    idx = sorted(rng.sample(range(len(test)), n))  # seeded sample of n questions, kept in dataset order
-    arrivals = poisson_arrivals(n, rate, seed)
+    pool = range(len(test)) if not exclude else [i for i in range(len(test)) if i not in exclude]
+    if n > len(pool):
+        raise ValueError(f"n={n} exceeds the {len(pool)} questions left after excluding {len(exclude)}")
+    idx = sorted(rng.sample(pool, n))  # seeded sample of n questions, kept in dataset order
+    arrivals = poisson_arrivals(n, rate, seed if arrival_seed is None else arrival_seed)
     items = []
 
     if workload == "gsm8k":
@@ -133,6 +138,7 @@ def build(workload: str, n: int, rate: float, seed: int, max_tokens: int, revisi
         raise ValueError(f"{len(too_long)} requests exceed max_model_len={MAX_MODEL_LEN}: {too_long[:5]}")
 
     meta = {"workload": workload, "n": n, "rate_req_per_s": rate, "seed": seed, "max_tokens": max_tokens,
+            "arrival_seed": seed if arrival_seed is None else arrival_seed, "n_excluded": len(exclude),
             "dataset": f"{DATASET} main test", "dataset_revision": revision, "tokenizer": MODEL,
             "prompt_tokens_min": min(lengths), "prompt_tokens_mean": sum(lengths) / len(lengths),
             "prompt_tokens_max": max(lengths), "expected_duration_s": arrivals[-1],
@@ -150,13 +156,21 @@ def main(argv=None) -> None:
     p.add_argument("--max-tokens", type=int, default=512)
     p.add_argument("--out", default=str(Path(__file__).parent / "trace.jsonl"))
     p.add_argument("--revision", default=None, help="GSM8K dataset commit; default = current commit, recorded in meta")
+    p.add_argument("--exclude", nargs="*", default=[], help="trace files whose gsm8k questions must not be reused")
+    p.add_argument("--arrival-seed", type=int, default=None, help="seed for arrivals only (default: --seed)")
     p.add_argument("--force", action="store_true", help="overwrite an existing trace (ONLY before Phase 1 freeze)")
     a = p.parse_args(argv)
 
     out = Path(a.out)
     if out.exists() and not a.force:
         raise SystemExit(f"{out} exists. The trace is frozen; pass --force only if Phase 1 is not finished yet.")
-    items, meta = build(a.workload, a.n, a.rate, a.seed, a.max_tokens, resolve_revision(a.revision))
+    exclude = frozenset(int(json.loads(line)["id"].split("-")[1]) for f in a.exclude
+                        for line in Path(f).read_text().splitlines() if line.strip())
+    items, meta = build(a.workload, a.n, a.rate, a.seed, a.max_tokens, resolve_revision(a.revision),
+                        exclude=exclude, arrival_seed=a.arrival_seed)
+    if a.exclude:
+        meta["excluded_from"] = a.exclude
+        assert not exclude & {int(it["id"].split("-")[1]) for it in items}, "held-out overlap"
     out.write_text("".join(json.dumps(it) + "\n" for it in items))
     out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(f"wrote {len(items)} requests to {out}; arrivals span {meta['expected_duration_s']:.1f}s")
