@@ -407,3 +407,8 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Against prediction: passed with more slack than predicted (0.51 s vs ~0.2 s); 70.9 W and 54.8 J/correct are in range.
 - Interpretation: new best screen. Energy is 2.4% below CUTLASS @ 750 (10,130 vs 10,384 J), a single run each, so it is
   not yet a real difference. B candidates: Marlin @ 660 and CUTLASS @ 750; decide on 3 repeats.
+
+**2026-12-19 Config B repeats: FP8 Marlin @ 650 vs FP8 CUTLASS @ 750, 3 each, interleaved** (`results/b_repeats.jsonl`)
+- Hypothesis: the screens' 2.4% energy gap (10,130 vs 10,384 J) is real: Marlin @ 660 MHz draws ~1.5 W less over the same window.
+- Predicted: both pass all 3 repeats. Marlin @ 650 mean ~54.5–55.5 J/correct, CUTLASS @ 750 ~55–56. The gap in mean energy
+  stays at 1–3%. CUTLASS @ 750 risks a latency fail (0.31 s slack); Marlin is safer (0.51 s).
