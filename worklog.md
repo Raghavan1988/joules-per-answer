@@ -476,3 +476,5 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   and an identical baseline. Re-frozen with `--freeze --refreeze`: `experiment.json` byte-identical (sha `30b71536…`),
   judge.py sha `835f1586…` → `a563965e…`.
 - Next for H1/H2: stock A × 3 on each trace, then `--freeze-workload heldout-r1.5` / `r3`.
+- H2 frozen: `judge/workloads/r3.json` from `results/baseline.jsonl` (the 3 Phase 1 stock runs at 3 req/s, 47.1 J/correct,
+  max dev 0.6%). H1 still needs its stock A × 3 runs before `--freeze-workload heldout-r1.5`.
