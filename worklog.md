@@ -421,7 +421,7 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   | marlin-clk650-20261219-220559-c36fa1 | 56.67 | 8.67 s | 90.0% | 10,200 J | PASS |
   | clk750-20261219-220929-4d59a7 | 56.30 | 9.34 s | 92.5% | 10,415 J | FAIL latency |
   | marlin-clk650-20261219-221336-c36fa1 | 55.09 | 8.83 s | 91.5% | 10,082 J | PASS |
-  | clk750-20261219-221642-4d59a7 | 54.79 | 8.78 s | 94.0% | see record | PASS |
+  | clk750-20261219-221642-4d59a7 | 54.79 | 8.78 s | 94.0% | 10,301 J | PASS |
 
   - Marlin @ 660: 3/3 PASS, mean **56.11** J/correct, range [55.09, 56.67], max dev 1.8%, **saving 37.8%**, beats the
     baseline range.
