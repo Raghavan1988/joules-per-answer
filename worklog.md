@@ -398,3 +398,7 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Interpretation: Marlin trades its speed for power at the same clock; its only possible energy win is passing latency
   at a clock between 600 and 750 where CUTLASS fails. Next: Marlin @ 650 screen, and an nsys profile of Marlin @ 750.
   B candidate stays FP8 CUTLASS @ 750 (55.5) until then.
+
+**2026-12-19 B search: FP8 + Marlin @ 650 MHz** (screen)
+- Hypothesis: Marlin's ~0.7 s p95 advantage lets it pass latency below 750 MHz, where CUTLASS fails (600: 10.57 s).
+- Predicted: p95 ~9.0 s (borderline vs the 9.18 s cap), ~69–70 W, J/correct ~53–54, i.e. a few % below CUTLASS @ 750 if it passes.
