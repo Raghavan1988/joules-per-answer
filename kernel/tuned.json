@@ -1,0 +1,40 @@
+{
+  "qkv": {
+    "block_n": 32,
+    "block_k": 128,
+    "split_k": 1,
+    "us_at_tune": 45.04,
+    "weight_copies": 18,
+    "gbs_at_tune": 349.2
+  },
+  "o": {
+    "block_n": 32,
+    "block_k": 64,
+    "split_k": 4,
+    "us_at_tune": 35.78,
+    "weight_copies": 26,
+    "gbs_at_tune": 293.1
+  },
+  "gate_up": {
+    "block_n": 32,
+    "block_k": 256,
+    "split_k": 1,
+    "us_at_tune": 129.0,
+    "weight_copies": 6,
+    "gbs_at_tune": 386.1
+  },
+  "down": {
+    "block_n": 32,
+    "block_k": 128,
+    "split_k": 4,
+    "us_at_tune": 72.58,
+    "weight_copies": 11,
+    "gbs_at_tune": 343.1
+  },
+  "_meta": {
+    "clock_mhz": 660,
+    "m": 8,
+    "timestamp": "2026-12-20T14:02:53",
+    "note": "tuned on discovery shapes only (kernel/HELDOUT.md)"
+  }
+}
