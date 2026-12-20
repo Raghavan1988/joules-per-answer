@@ -478,3 +478,8 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Next for H1/H2: stock A × 3 on each trace, then `--freeze-workload heldout-r1.5` / `r3`.
 - H2 frozen: `judge/workloads/r3.json` from `results/baseline.jsonl` (the 3 Phase 1 stock runs at 3 req/s, 47.1 J/correct,
   max dev 0.6%). H1 still needs its stock A × 3 runs before `--freeze-workload heldout-r1.5`.
+
+**2026-12-20 H1 stock baseline (A × 3 on `trace/heldout_r1.5.jsonl`)** → `results/baseline_heldout_r1.5.jsonl`
+- Purpose: H1's own frozen stock baseline, taken before any kernel result.
+- Predicted: same arrival schedule and similar prompts (mean 108.8 vs 104.1 tokens), so mean power ~114 W and energy ~16,000 J
+  like the primary. Accuracy 87–93% (different questions); J/correct 87–94; max deviation < 2%, so it qualifies.
