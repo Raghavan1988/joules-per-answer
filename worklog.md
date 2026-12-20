@@ -375,3 +375,11 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Hypothesis: FP8 at 900 MHz left 1.46 s of p95 slack, so a lower clock can still pass latency and cut J/correct further.
 - Change: `--quant fp8`, clock locked at 600 and 750 MHz; all else baseline.
 - Predicted: 750 MHz passes, ~53–55 J/correct; 600 MHz is borderline on latency (p95 near the 1.25× cap).
+- Measured (frozen judge; `results/sweep_clocks_fp8.jsonl`):
+  - FP8 @ 600 (`clk600-20261219-212000-d3404a`): 66.9 W, p95 10.57 s, acc 93.0%, 51.9 J/correct (+42.5%), **FAIL latency**.
+  - FP8 @ 750 (`clk750-20261219-212401-4d59a7`): 72.4 W, p95 8.87 s, acc 93.5%, **55.5 J/correct (+38.4%)**, PASS.
+- Interpretation: both predictions held. FP8 @ 750 is the new B candidate, with only 0.31 s of p95 slack (cap 9.18 s), so
+  the 3 repeats may not all pass. Below 750 MHz latency binds, which is exactly where a faster low-clock GEMM would help.
+- Marlin check (vLLM 0.35.0 source): a weight-only FP8 GEMM (`MarlinFP8ScaledMMLinearKernel`) ships with vLLM and is forced by
+  `--linear-backend marlin`; auto-selection picks CUTLASS. It is an existing feature, so it goes into B's search before
+  the kernel proposal is final. Next: FP8 + Marlin screen at 750 and 900 MHz.
