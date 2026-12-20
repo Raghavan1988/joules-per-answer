@@ -412,3 +412,22 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Hypothesis: the screens' 2.4% energy gap (10,130 vs 10,384 J) is real: Marlin @ 660 MHz draws ~1.5 W less over the same window.
 - Predicted: both pass all 3 repeats. Marlin @ 650 mean ~54.5–55.5 J/correct, CUTLASS @ 750 ~55–56. The gap in mean energy
   stays at 1–3%. CUTLASS @ 750 risks a latency fail (0.31 s slack); Marlin is safer (0.51 s).
+- Measured (frozen judge; baseline 90.2, range [89.9, 90.7]):
+
+  | Run | J/correct | p95 | Acc | Energy | Verdict |
+  |---|---|---|---|---|---|
+  | marlin-clk650-20261219-215914-c36fa1 | 56.55 | 8.66 s | 90.0% | 10,180 J | PASS |
+  | clk750-20261219-220236-4d59a7 | 57.34 | 9.49 s | 91.5% | 10,494 J | FAIL latency |
+  | marlin-clk650-20261219-220559-c36fa1 | 56.67 | 8.67 s | 90.0% | 10,200 J | PASS |
+  | clk750-20261219-220929-4d59a7 | 56.30 | 9.34 s | 92.5% | 10,415 J | FAIL latency |
+  | marlin-clk650-20261219-221336-c36fa1 | 55.09 | 8.83 s | 91.5% | 10,082 J | PASS |
+  | clk750-20261219-221642-4d59a7 | 54.79 | 8.78 s | 94.0% | see record | PASS |
+
+  - Marlin @ 660: 3/3 PASS, mean **56.11** J/correct, range [55.09, 56.67], max dev 1.8%, **saving 37.8%**, beats the
+    baseline range.
+  - CUTLASS @ 750: **1/3 PASS** (2 latency fails, p95 9.34–9.49 s vs cap 9.18 s), mean 56.14.
+- Against prediction: Marlin passed 3/3 as predicted, but its mean (56.1) is above the predicted 54.5–55.5. CUTLASS @ 750
+  failed latency twice, the predicted risk. Marlin used 2–3% less energy per run, but J/correct ties because Marlin got
+  1–4 fewer answers right per run (90–91.5% vs 91.5–94%); one screen is not enough to call that an accuracy effect.
+- **Decision: config B = FP8 + `--linear-backend marlin` @ 650 MHz (driver 660), 56.11 J/correct, −37.8% vs A.**
+  CUTLASS @ 750 is rejected: it does not reliably pass latency. Kernel C must beat B's range [55.09, 56.67].
