@@ -489,3 +489,10 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   primary's is 89.8%), so these questions are a little easier. The window is 146 s vs ~142 s.
 - Kernel code written meanwhile (CPU only): `kernel/w8a16.py`, `kernel/check_w8a16.py`, `kernel/bench_w8a16.py`,
   `tests/test_w8a16_plan.py`. No kernel result has been seen yet; H1 was frozen first.
+
+**2026-12-20 Step 6c: W8A16 kernel correctness** (`python -m kernel.check_w8a16`)
+- **ALL PASS (49 cases):** the 4 Qwen3-4B shapes at M = 1–10, plus odd K (1000), tiny (64×48) and K = 2600. Max relative error vs the fp32
+  reference: Triton 1.4e-4 to 3.6e-3, Marlin 1.5e-4 to 5.7e-3. Triton is never worse than Marlin (tolerance: Marlin + 1e-3).
+- Next: `bench_w8a16 tune --clock 660` (discovery shapes, M = 8), then `bench` at 1800/1200/900/660/500 MHz.
+  Prediction (PROPOSAL §8): at 660 MHz the Triton kernel reaches ≥ 75% of the read peak on all 4 shapes and Marlin ≤ 60%;
+  Triton's power is no more than Marlin's + 2 W, with ≥ 25% less energy per GEMM.
