@@ -437,3 +437,14 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   is no activation-quant kernel.
 - Predicted: per-layer weight GEMMs at 60–70% of the 561 GB/s read peak; no `scaled_fp8_quant`/per-token quant kernels;
   weight GEMMs ≥ 75% of kernel time; step time ~15–17 ms.
+- Measured (`profile-marlin-clk650-20261219-222109`; 660 MHz; 60 s window; peak 561.3 GB/s):
+  - Kernel time 59.31 s of 60 s. Weight GEMMs 77.3% (Marlin 61.9% + 3.2% + 1.1%; bf16 lm_head 10.4%), attention 14.4%,
+    norms 4.8%, copies 2.5%, activation 0.8%. **No activation-quant kernels** (Marlin keeps activations bf16).
+  - 3,250 steps; **18.25 ms per step**, of which weight GEMMs 14.10 ms. Mean running batch 6.5 (p10/p50/p90 2/7/10).
+  - Per-layer Marlin GEMMs: **299 GB/s = 53% of peak** (12.15 ms/step for 3.64 GB modelled). lm_head (bf16): 400 GB/s = 71%.
+- Against prediction: no activation quant and GEMMs ≥ 75% held. Bandwidth was predicted 60–70% and is 53%, about the same as
+  CUTLASS FP8 at 900 MHz (54%). The step was predicted 15–17 ms and is 18.25 ms.
+- Interpretation: at 660 MHz, Marlin's speed edge comes from dropping activation quant, not from better GEMM bandwidth.
+  The per-layer GEMMs still waste ~half the DRAM bandwidth. Modelled headroom: at 90% of peak they would take ~7.2 ms instead
+  of 12.15 ms per step (−4.9 ms, ~27% of step time). Attention is now the second target (14.4%, ~2.6 ms/step).
+  The kernel target stands: a W8A16 decode GEMM that stays near peak at low clock without drawing more power.
