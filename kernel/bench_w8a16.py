@@ -1,0 +1,236 @@
+"""
+kernel/bench_w8a16.py — PURPOSE
+===============================
+Step 6c, PROPOSAL §8 predictions 1–3 and §9.2: an isolated time, bandwidth and ENERGY microbenchmark of the Triton
+W8A16 GEMM against vLLM's Marlin FP8 GEMM (config B's kernel), at locked graphics clocks.
+
+  tune   (discovery shapes only, one clock): sweep block_n / block_k / split_k per shape at M = 8 and write the
+         fastest launch to kernel/tuned.json. Timing only.
+  bench  for each clock x shape x M x {triton, marlin}:
+           * time: a CUDA graph holding REPS calls is replayed, timed with CUDA events -> us per call, GB/s and
+             % of the measured read peak (561.3 GB/s, kernel/bw_peak.py) for the weight bytes (N*K);
+           * energy: the same graph replayed back to back for --seconds while the 10 Hz sampler runs ->
+             mean power and microjoules per call (whole loop window, idle share included, like the main metric).
+         One JSON line per measurement -> results/kernel_bench.jsonl; power samples -> results/raw/<run_id>/.
+
+Same safety rules as harness/run.py: the GPU lock, an idle GPU, the machine state (AC, CPU profile, power limit),
+the start temperature, and clocks ALWAYS reset afterwards. Never run while another GPU job is running.
+
+    python -m kernel.bench_w8a16 tune  --clock 660
+    python -m kernel.bench_w8a16 bench --clocks 1800,1200,900,660,500 [--ms 1,4,8,10] [--heldout]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from datetime import datetime
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+TUNED = Path(__file__).with_name("tuned.json")
+OUT = REPO / "results" / "kernel_bench.jsonl"
+PEAK_GBS = 561.3                    # measured read peak, worklog 2026-12-10 (kernel/bw_peak.py)
+REPS = 50                           # GEMM calls captured per CUDA graph
+
+from kernel.check_w8a16 import DISCOVERY, HELDOUT_LM_HEAD, make_weights, marlin_gemm, marlin_layer  # noqa: E402
+from kernel.w8a16 import Launch, expand_scale, plan_launch, w8a16_gemm  # noqa: E402
+
+FUSED = {"qkv": [4096, 1024, 1024], "gate_up": [9728, 9728]}
+
+
+def graph_of(fn, reps: int = REPS):
+    """Capture `reps` calls of fn() in one CUDA graph (as vLLM serves decode). Returns the graph."""
+    import torch
+
+    s = torch.cuda.Stream()
+    s.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(s):
+        for _ in range(3):
+            fn()                                  # warm-up / Triton compile outside the capture
+    torch.cuda.current_stream().wait_stream(s)
+    g = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(g):
+        for _ in range(reps):
+            fn()
+    return g
+
+
+def time_graph(g, iters: int = 20) -> float:
+    """Microseconds per GEMM call (median of `iters` replays)."""
+    import torch
+
+    times = []
+    for _ in range(iters):
+        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        a.record()
+        g.replay()
+        b.record()
+        b.synchronize()
+        times.append(a.elapsed_time(b) * 1e3 / REPS)
+    times.sort()
+    return times[len(times) // 2]
+
+
+def energy_loop(g, nvml, seconds: float):
+    """Replay g back to back for `seconds` under the 10 Hz sampler. Returns (calls, t0, t1, samples)."""
+    import torch
+
+    from harness.energy import Sampler
+
+    sampler = Sampler(nvml)
+    sampler.start()
+    time.sleep(0.5)
+    torch.cuda.synchronize()
+    t0 = time.monotonic()
+    calls = 0
+    while time.monotonic() - t0 < seconds:
+        for _ in range(10):
+            g.replay()
+        calls += 10 * REPS
+        torch.cuda.synchronize()
+    t1 = time.monotonic()
+    time.sleep(0.3)
+    samples = sampler.stop()
+    return calls, t0, t1, samples
+
+
+def load_tuned() -> dict:
+    return json.loads(TUNED.read_text()) if TUNED.exists() else {}
+
+
+def launch_for(name: str, m: int, n: int, k: int, tuned: dict) -> Launch:
+    t = tuned.get(name)
+    if t:
+        return plan_launch(m, n, k, block_n=t["block_n"], block_k=t["block_k"], split_k=t.get("split_k"))
+    return plan_launch(m, n, k)
+
+
+# =====================================================================================================================
+def cmd_tune(a) -> None:
+    import torch
+
+    from harness.energy import Nvml
+    from harness.gpu import assert_gpu_idle, check_machine_state, gpu_lock, locked_clocks
+
+    nvml = Nvml()
+    results = {}
+    with gpu_lock():
+        assert_gpu_idle(nvml)
+        check_machine_state(nvml, "before")
+        with locked_clocks(a.clock):
+            for name, (k, n) in DISCOVERY.items():
+                w_q, sc, widths = make_weights(k, n, FUSED.get(name))
+                scale = expand_scale(sc, n, widths)
+                x = torch.randn(a.m, k, device="cuda").to(torch.bfloat16)
+                out = torch.empty(a.m, n, dtype=torch.bfloat16, device="cuda")
+                best = None
+                for bn in (16, 32, 64, 128):
+                    for bk in (64, 128, 256, 512):
+                        for sk in (1, 2, 4, 8, 16, 32):
+                            try:
+                                lp = plan_launch(a.m, n, k, block_n=bn, block_k=bk, split_k=sk)
+                            except ValueError:
+                                continue
+                            ws = torch.empty(max(1, lp.split_k * a.m * n), dtype=torch.float32, device="cuda")
+                            try:
+                                g = graph_of(lambda: w8a16_gemm(x, w_q, scale, launch=lp, out=out, workspace=ws))
+                                us = time_graph(g, iters=7)
+                            except Exception as e:           # e.g. out of shared memory for a large tile
+                                print(f"  skip bn={bn} bk={bk} sk={sk}: {type(e).__name__}")
+                                continue
+                            if best is None or us < best[0]:
+                                best = (us, bn, bk, lp.split_k)
+                us, bn, bk, sk = best
+                results[name] = {"block_n": bn, "block_k": bk, "split_k": sk, "us_at_tune": round(us, 2),
+                                 "gbs_at_tune": round(n * k / us / 1e3, 1)}
+                print(f"[tune] {name}: {results[name]}")
+    results["_meta"] = {"clock_mhz": a.clock, "m": a.m, "timestamp": datetime.now().isoformat(timespec="seconds"),
+                        "note": "tuned on discovery shapes only (kernel/HELDOUT.md)"}
+    TUNED.write_text(json.dumps(results, indent=2) + "\n")
+    print(f"[tune] wrote {TUNED}")
+
+
+def cmd_bench(a) -> None:
+    import torch
+
+    from harness.energy import Nvml, coverage, integrate_power, write_samples_csv
+    from harness.gpu import assert_gpu_idle, check_machine_state, gpu_lock, locked_clocks, wait_for_temp
+    from harness.run import git_sha, vllm_version
+
+    nvml = Nvml()
+    tuned = load_tuned()
+    shapes = dict(DISCOVERY)
+    if a.heldout:
+        shapes.update(HELDOUT_LM_HEAD)
+    ms = [int(x) for x in a.ms.split(",")] + ([12, 16] if a.heldout else [])
+    if not a.heldout and max(ms) > 10:
+        raise SystemExit("M > 10 is held-out (kernel/HELDOUT.md H3): pass --heldout")
+    run_id = f"kernelbench-{datetime.now():%Y%m%d-%H%M%S}"
+    raw = REPO / "results" / "raw" / run_id
+    raw.mkdir(parents=True, exist_ok=True)
+    common = {"run_id": run_id, "kind": "kernel_bench", "git_sha": git_sha(), "vllm_version": vllm_version(),
+              "gpu_name": nvml.name, "power_source": nvml.power_source, "peak_gbs": PEAK_GBS, "reps": REPS,
+              "tuned": tuned, "heldout": a.heldout}
+    with gpu_lock():
+        assert_gpu_idle(nvml)
+        common["machine_state"] = check_machine_state(nvml, "before")
+        for clk in [int(c) for c in a.clocks.split(",")]:
+            with locked_clocks(clk):
+                for name, (k, n) in shapes.items():
+                    w_q, sc, widths = make_weights(k, n, FUSED.get(name))
+                    scale = expand_scale(sc, n, widths)
+                    ml = marlin_layer(w_q, sc, widths)
+                    for m in ms:
+                        x = torch.randn(m, k, device="cuda").to(torch.bfloat16)
+                        lp = launch_for(name, m, n, k, tuned)
+                        out = torch.empty(m, n, dtype=torch.bfloat16, device="cuda")
+                        ws = torch.empty(max(1, lp.split_k * m * n), dtype=torch.float32, device="cuda")
+                        impls = {"triton": lambda: w8a16_gemm(x, w_q, scale, launch=lp, out=out, workspace=ws),
+                                 "marlin": lambda: marlin_gemm(ml, x)}
+                        for impl, fn in impls.items():
+                            g = graph_of(fn)
+                            start_temp = wait_for_temp(nvml, a.start_temp)
+                            us = time_graph(g)
+                            calls, t0, t1, samples = energy_loop(g, nvml, a.seconds)
+                            e = integrate_power(samples, t0, t1)
+                            tag = f"c{clk}-{name}-m{m}-{impl}"
+                            write_samples_csv(raw / f"{tag}.csv", samples)
+                            win = [s for s in samples if t0 <= s.t <= t1]
+                            rec = {**common, "timestamp": datetime.now().isoformat(timespec="seconds"),
+                                   "clock_mhz": clk, "shape": name, "k": k, "n": n, "m": m, "impl": impl,
+                                   "launch": lp.__dict__ if impl == "triton" else None,
+                                   "us_per_call": us, "gbs": n * k / us / 1e3,
+                                   "pct_peak": n * k / us / 1e3 / PEAK_GBS,
+                                   "loop_s": t1 - t0, "calls": calls, "energy_j": e,
+                                   "mean_power_w": e / (t1 - t0), "uj_per_call": e / calls * 1e6,
+                                   "coverage": coverage(samples, t0, t1),
+                                   "mean_clock_mhz": sum(s.clock_mhz for s in win) / max(1, len(win)),
+                                   "max_temp_c": max((s.temp_c for s in win), default=None),
+                                   "start_temp_c": start_temp, "samples_path": str((raw / f"{tag}.csv").relative_to(REPO))}
+                            with open(OUT, "a") as f:
+                                f.write(json.dumps(rec) + "\n")
+                            print(f"[bench] {tag:<32} {us:8.1f} us  {rec['gbs']:6.0f} GB/s ({rec['pct_peak']:.0%})  "
+                                  f"{rec['mean_power_w']:5.1f} W  {rec['uj_per_call']:8.1f} uJ/call  clk {rec['mean_clock_mhz']:.0f}")
+        check_machine_state(nvml, "after")
+    print(f"[bench] done -> {OUT}  ({run_id})")
+
+
+def main(argv=None) -> None:
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    t = sub.add_parser("tune")
+    t.add_argument("--clock", type=int, default=660)
+    t.add_argument("--m", type=int, default=8)
+    b = sub.add_parser("bench")
+    b.add_argument("--clocks", default="1800,1200,900,660,500")
+    b.add_argument("--ms", default="1,4,8,10", help="discovery M (1-10); --heldout adds 12 and 16")
+    b.add_argument("--seconds", type=float, default=5.0)
+    b.add_argument("--start-temp", type=float, default=50.0)
+    b.add_argument("--heldout", action="store_true")
+    a = p.parse_args(argv)
+    {"tune": cmd_tune, "bench": cmd_bench}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
