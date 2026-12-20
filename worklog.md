@@ -500,3 +500,6 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   64 MiB L2 and each weight matrix is 10–48 MiB, so 50 back-to-back calls read the weights from L2. Serving reads 4.4 GB
   per step from DRAM, so this would have flattered both kernels. Discarded `kernel/tuned.json`. Fix: each call rotates
   through weight copies totalling ≥ 256 MiB (4× L2), and anything above the DRAM peak is refused or flagged. Re-tuning.
+- Re-tune at 660 MHz, cold weights (`kernel/tuned.json`, M = 8): qkv 349 GB/s (62%), o 293 (52%), gate_up 386 (69%),
+  down 343 (61%). Every shape is below the DRAM peak (valid). Well short of the ≥ 75% predicted for prediction 1. Marlin
+  under the same cold conditions is measured by `bench` next.
