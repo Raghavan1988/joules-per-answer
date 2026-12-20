@@ -496,3 +496,7 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Next: `bench_w8a16 tune --clock 660` (discovery shapes, M = 8), then `bench` at 1800/1200/900/660/500 MHz.
   Prediction (PROPOSAL §8): at 660 MHz the Triton kernel reaches ≥ 75% of the read peak on all 4 shapes and Marlin ≤ 60%;
   Triton's power is no more than Marlin's + 2 W, with ≥ 25% less energy per GEMM.
+- First `tune` at 660 MHz was **invalid**: gate_up reached 640 GB/s, above the 561 GB/s DRAM read peak. Cause: the GPU has a
+  64 MiB L2 and each weight matrix is 10–48 MiB, so 50 back-to-back calls read the weights from L2. Serving reads 4.4 GB
+  per step from DRAM, so this would have flattered both kernels. Discarded `kernel/tuned.json`. Fix: each call rotates
+  through weight copies totalling ≥ 256 MiB (4× L2), and anything above the DRAM peak is refused or flagged. Re-tuning.
