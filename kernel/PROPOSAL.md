@@ -186,3 +186,12 @@ and the secondary arrival pattern (3 req/s).
 - [x] User decision on §7.1: report both C and C\* (2026-12-19).
 - [x] User approved building the held-out sets (2026-12-19).
 - [ ] Confirm the four linear shapes from the loaded model before writing the microbenchmark.
+
+## 11. Outcome of the first microbenchmark and the follow-up (2026-12-20)
+
+- `kernelbench-20261220-140307`: the time-tuned Triton kernel is ~10% faster than Marlin at ≤ 900 MHz, but uses
+  **+4 to +10% energy per GEMM** (+8 to +20 W while running). Predictions 1 and 3 are rejected; 2 holds weakly.
+- The user chose one bounded energy-first iteration: a small-batch CUDA-core path (no 16-row padding) and energy-tuned tiles.
+  **Kill criterion (fixed before the run):** at 660 MHz, no shape ≥ 3% below Marlin's energy per call (mean over
+  M = 1, 4, 8, 10) → stop and report null. Integrate only if the layer sum is also ≥ 3% below Marlin.
+
