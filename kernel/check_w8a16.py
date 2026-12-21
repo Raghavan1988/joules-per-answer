@@ -6,7 +6,7 @@ Step 6c, PROPOSAL §9.1: numerical correctness of the Triton W8A16 GEMM (kernel/
 For each shape and M, the same FP8 weights and bf16 activations go through:
   * reference: fp32 maths on the dequantized weights (x.float() @ (W.float() * scale).T);
   * vLLM's Marlin W8A16 kernel (config B's GEMM), via vLLM's own weight-preparation code;
-  * the Triton kernel.
+  * the Triton kernel, both paths: tensor cores (tc, M padded to 16) and CUDA cores (cc, no padding).
 Error = max |y - ref| / max |ref|. PASS if the Triton error <= Marlin's error + 1e-3 (tolerance fixed in PROPOSAL §9.1).
 Shapes: the 4 Qwen3-4B linears (discovery) at M = 1..16, plus edge cases. Held-out shapes (kernel/HELDOUT.md H3) are run
 only with --heldout. Writes no results file; it is a pass/fail gate. Needs a GPU; never run during a measurement.
@@ -20,7 +20,7 @@ import sys
 
 import torch
 
-from kernel.w8a16 import expand_scale, w8a16_gemm
+from kernel.w8a16 import expand_scale, plan_launch, w8a16_gemm
 
 DISCOVERY = {"qkv": (2560, 6144), "o": (4096, 2560), "gate_up": (2560, 19456), "down": (9728, 2560)}  # (K, N)
 EDGE = {"odd_k": (1000, 2560), "tiny": (64, 48), "k_not_block": (2600, 512)}
@@ -78,11 +78,14 @@ def check(name: str, k: int, n: int, ms, widths=None) -> bool:
     for m in ms:
         x = (torch.randn(m, k, device="cuda") * 0.5).to(torch.bfloat16)
         ref = x.float() @ w_deq.t()
-        e_ours = rel_err(w8a16_gemm(x, w_q, scale), ref)
         e_marlin = rel_err(marlin_gemm(ml, x), ref)
-        ok = e_ours <= e_marlin + TOL and torch.isfinite(torch.tensor(e_ours))
+        e_tc = rel_err(w8a16_gemm(x, w_q, scale), ref)
+        e_cc = rel_err(w8a16_gemm(x, w_q, scale, launch=plan_launch(m, n, k, path="cc", block_n=32, block_k=64,
+                                                                    split_k=2)), ref)
+        ok = max(e_tc, e_cc) <= e_marlin + TOL and torch.isfinite(torch.tensor([e_tc, e_cc])).all()
         ok_all &= bool(ok)
-        print(f"{'PASS' if ok else 'FAIL'}  {name:<13} K={k:<6} N={n:<7} M={m:<3} triton {e_ours:.2e}  marlin {e_marlin:.2e}")
+        print(f"{'PASS' if ok else 'FAIL'}  {name:<13} K={k:<6} N={n:<7} M={m:<3} tc {e_tc:.2e}  cc {e_cc:.2e}  "
+              f"marlin {e_marlin:.2e}")
     return ok_all
 
 
