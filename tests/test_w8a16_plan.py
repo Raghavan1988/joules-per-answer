@@ -51,3 +51,19 @@ def test_bad_inputs_are_refused():
         plan_launch(0, 10, 10)
     with pytest.raises(ValueError):
         plan_launch(1, 10, 10, block_k=100)
+
+
+@pytest.mark.parametrize("m", [1, 2, 3, 4, 5, 8, 10])
+def test_cuda_core_path_blocks_and_coverage(m):
+    k, n = QWEN3_4B["down"]
+    lp = plan_launch(m, n, k, path="cc", block_n=32, block_k=64)
+    assert lp.path == "cc" and lp.block_m == min(8, 1 << (m - 1).bit_length())
+    assert lp.grid_m * lp.block_m >= m
+    assert covered(lp, k) == list(range(k))
+
+
+def test_cuda_core_path_refuses_oversized_tiles_and_tc_needs_16_rows():
+    with pytest.raises(ValueError):
+        plan_launch(8, 2560, 2560, path="cc", block_n=128, block_k=256)
+    with pytest.raises(ValueError):
+        plan_launch(4, 2560, 2560, path="tc", block_m=4)
