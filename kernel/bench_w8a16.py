@@ -17,6 +17,8 @@ Same safety rules as harness/run.py: the GPU lock, an idle GPU, the machine stat
 the start temperature, and clocks ALWAYS reset afterwards. Never run while another GPU job is running.
 
     python -m kernel.bench_w8a16 tune  --clock 660
+    python -m kernel.bench_w8a16 tune-energy --clock 660           (2026-12-20 energy-first iteration)
+    python -m kernel.bench_w8a16 bench --clocks 660,500 --energy-tuned
     python -m kernel.bench_w8a16 bench --clocks 1800,1200,900,660,500 [--ms 1,4,8,10] [--heldout]
 """
 from __future__ import annotations
@@ -165,6 +167,75 @@ def cmd_tune(a) -> None:
     print(f"[tune] wrote {TUNED}")
 
 
+TUNED_ENERGY = Path(__file__).with_name("tuned_energy.json")
+
+
+def candidates(path: str):
+    """Energy-tuning search space (2026-12-20 iteration). tc: tensor cores, M padded to 16; cc: CUDA cores, no padding."""
+    if path == "tc":
+        for bn in (16, 32, 64, 128):
+            for bk in (64, 128, 256):
+                for sk in (1, 2, 4, 8):
+                    yield {"path": "tc", "block_n": bn, "block_k": bk, "split_k": sk, "num_warps": 4}
+    else:
+        for bn in (16, 32, 64):
+            for bk in (32, 64, 128):
+                for sk in (1, 2, 4, 8):
+                    for nw in (2, 4):
+                        yield {"path": "cc", "block_n": bn, "block_k": bk, "split_k": sk, "num_warps": nw}
+
+
+def cmd_tune_energy(a) -> None:
+    """Pick, per shape and path, the launch with the lowest MEASURED energy per call (discovery shapes only)."""
+    import torch
+
+    from harness.energy import Nvml, integrate_power
+    from harness.gpu import assert_gpu_idle, check_machine_state, gpu_lock, locked_clocks, wait_for_temp
+
+    nvml = Nvml()
+    results = {"tc": {}, "cc": {}}
+    tune_m = {"tc": 8, "cc": 4}
+    with gpu_lock():
+        assert_gpu_idle(nvml)
+        check_machine_state(nvml, "before")
+        with locked_clocks(a.clock):
+            for name, (k, n) in DISCOVERY.items():
+                w_q, sc, widths = make_weights(k, n, FUSED.get(name))
+                scale = expand_scale(sc, n, widths)
+                ws_q = [w_q] + [w_q.clone() for _ in range(n_copies(n, k) - 1)]
+                for path, m in tune_m.items():
+                    x = torch.randn(m, k, device="cuda").to(torch.bfloat16)
+                    out = torch.empty(m, n, dtype=torch.bfloat16, device="cuda")
+                    best = None
+                    for cand in candidates(path):
+                        try:
+                            lp = plan_launch(m, n, k, **cand)
+                        except ValueError:
+                            continue
+                        ws = torch.empty(max(1, lp.split_k * m * n), dtype=torch.float32, device="cuda")
+                        try:
+                            g = graph_of(lambda i: w8a16_gemm(x, ws_q[i % len(ws_q)], scale, launch=lp, out=out,
+                                                              workspace=ws))
+                        except Exception as e:
+                            print(f"  skip {cand}: {type(e).__name__}")
+                            continue
+                        wait_for_temp(nvml, a.start_temp)
+                        us = time_graph(g, iters=5)
+                        calls, t0, t1, samples = energy_loop(g, nvml, a.seconds)
+                        uj = integrate_power(samples, t0, t1) / calls * 1e6
+                        if n * k / us / 1e3 > PEAK_GBS:
+                            raise SystemExit(f"{name}: above the DRAM peak, cache effect")
+                        if best is None or uj < best["uj_at_tune"]:
+                            best = {**cand, "uj_at_tune": round(uj, 1), "us_at_tune": round(us, 2), "m": m}
+                    results[path][name] = best
+                    print(f"[tune-energy] {name} {path}: {best}")
+    results["_meta"] = {"clock_mhz": a.clock, "seconds": a.seconds, "objective": "energy per call",
+                        "timestamp": datetime.now().isoformat(timespec="seconds"),
+                        "note": "tuned on discovery shapes only (kernel/HELDOUT.md)"}
+    TUNED_ENERGY.write_text(json.dumps(results, indent=2) + "\n")
+    print(f"[tune-energy] wrote {TUNED_ENERGY}")
+
+
 def cmd_bench(a) -> None:
     import torch
 
@@ -199,12 +270,21 @@ def cmd_bench(a) -> None:
                     mls = [marlin_layer(w, sc, widths) for w in ws_q]
                     for m in ms:
                         x = torch.randn(m, k, device="cuda").to(torch.bfloat16)
-                        lp = launch_for(name, m, n, k, tuned)
                         out = torch.empty(m, n, dtype=torch.bfloat16, device="cuda")
-                        ws = torch.empty(max(1, lp.split_k * m * n), dtype=torch.float32, device="cuda")
-                        impls = {"triton": lambda i: w8a16_gemm(x, ws_q[i % copies], scale, launch=lp, out=out,
-                                                                workspace=ws),
-                                 "marlin": lambda i: marlin_gemm(mls[i % copies], x)}
+                        if a.energy_tuned:
+                            te = json.loads(TUNED_ENERGY.read_text())
+                            launches = {f"triton-{p}": plan_launch(m, n, k, **{kk: v for kk, v in te[p][name].items()
+                                                                              if kk in ("path", "block_n", "block_k",
+                                                                                        "split_k", "num_warps")})
+                                        for p in ("tc", "cc")}
+                        else:
+                            launches = {"triton": launch_for(name, m, n, k, tuned)}
+                        need = max(lp.split_k for lp in launches.values()) * m * n
+                        ws = torch.empty(max(1, need), dtype=torch.float32, device="cuda")
+                        impls = {"marlin": lambda i: marlin_gemm(mls[i % copies], x)}
+                        for key, lp_ in launches.items():
+                            impls[key] = (lambda lp_: lambda i: w8a16_gemm(x, ws_q[i % copies], scale, launch=lp_,
+                                                                          out=out, workspace=ws))(lp_)
                         for impl, fn in impls.items():
                             g = graph_of(fn)
                             start_temp = wait_for_temp(nvml, a.start_temp)
@@ -217,7 +297,8 @@ def cmd_bench(a) -> None:
                             rec = {**common, "timestamp": datetime.now().isoformat(timespec="seconds"),
                                    "clock_mhz": clk, "shape": name, "k": k, "n": n, "m": m, "impl": impl,
                                    "weight_copies": copies, "cold_bytes": copies * n * k,
-                                   "launch": lp.__dict__ if impl == "triton" else None,
+                                   "launch": launches[impl].__dict__ if impl in launches else None,
+                                   "energy_tuned": a.energy_tuned,
                                    "us_per_call": us, "gbs": n * k / us / 1e3,
                                    "pct_peak": n * k / us / 1e3 / PEAK_GBS,
                                    "above_dram_peak": n * k / us / 1e3 > PEAK_GBS,
@@ -247,8 +328,13 @@ def main(argv=None) -> None:
     b.add_argument("--seconds", type=float, default=5.0)
     b.add_argument("--start-temp", type=float, default=50.0)
     b.add_argument("--heldout", action="store_true")
+    b.add_argument("--energy-tuned", action="store_true", help="bench marlin vs triton-tc/-cc from tuned_energy.json")
+    e = sub.add_parser("tune-energy")
+    e.add_argument("--clock", type=int, default=660)
+    e.add_argument("--seconds", type=float, default=2.0)
+    e.add_argument("--start-temp", type=float, default=50.0)
     a = p.parse_args(argv)
-    {"tune": cmd_tune, "bench": cmd_bench}[a.cmd](a)
+    {"tune": cmd_tune, "bench": cmd_bench, "tune-energy": cmd_tune_energy}[a.cmd](a)
 
 
 if __name__ == "__main__":
