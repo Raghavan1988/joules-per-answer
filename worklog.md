@@ -537,3 +537,7 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - **Kill criterion:** a fresh, interleaved bench at 660 MHz (M = 1, 4, 8, 10). For each shape, compare the best Triton variant's
   energy per call, averaged over M, with Marlin's. If **no shape** is ≥ 3% below Marlin, stop kernel work and report the
   null result. Integration only goes ahead if the **sum over the 4 linears** (one layer) is also ≥ 3% below Marlin at 660 MHz.
+- Code for the iteration: CUDA-core path `cc` in `kernel/w8a16.py` (no 16-row padding; products accumulate elementwise
+  and are reduced over K once). The correctness check now covers both paths: **49/49 PASS**, never worse than Marlin
+  + 1e-3. `bench_w8a16 tune-energy` picks tiles by measured energy per call (2 s loop each, 660 MHz, tc at M = 8,
+  cc at M = 4, discovery shapes only). `bench --energy-tuned` then compares Marlin, triton-tc and triton-cc interleaved.
