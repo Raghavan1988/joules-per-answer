@@ -530,3 +530,10 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   - **Kernel gate (proposal predictions 1 and 3) fails.** Per plan.md this is the "isolated gains vanish /
     explained limit" outcome unless a design that LOWERS energy per byte is found. Integration is not worth starting
     on this version. Decision needed from the user.
+
+**2026-12-20 Decision (user): one bounded, energy-first kernel iteration (~1 day), kill criterion fixed BEFORE any new result**
+- Changes to try: (a) a CUDA-core path for small batches (no padding to 16 rows); (b) tile parameters tuned for
+  measured energy per call instead of time, on the discovery shapes only.
+- **Kill criterion:** a fresh, interleaved bench at 660 MHz (M = 1, 4, 8, 10). For each shape, compare the best Triton variant's
+  energy per call, averaged over M, with Marlin's. If **no shape** is ≥ 3% below Marlin, stop kernel work and report the
+  null result. Integration only goes ahead if the **sum over the 4 linears** (one layer) is also ≥ 3% below Marlin at 660 MHz.
