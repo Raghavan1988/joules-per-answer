@@ -37,6 +37,12 @@ CATEGORIES = [
 ]
 
 
+# The Qwen3-4B config.json fields used by the byte model. Used when the model is not in the local HF cache, so the
+# committed profiles can be re-analysed on any machine.
+QWEN3_4B_CONFIG = {"hidden_size": 2560, "num_hidden_layers": 36, "num_attention_heads": 32, "num_key_value_heads": 8,
+                   "head_dim": 128, "intermediate_size": 9728, "vocab_size": 151936}
+
+
 def categorize(name: str) -> str:
     n = name.lower()
     for cat, pat in CATEGORIES:
@@ -47,13 +53,15 @@ def categorize(name: str) -> str:
 
 def qwen3_4b_bytes(cfg_path: str | None = None, linear_bytes: float = 2.0) -> dict:
     """
-    Modelled weight bytes read per decode step, from the model's config.json. `linear_bytes` is bytes per weight of
-    the 4 per-layer linear layers (2 = bf16, 1 = FP8, ~0.5 = 4-bit plus scales). lm_head stays bf16 (vLLM does not
-    quantize it). Quantization scales are ignored (< 1% for per-channel FP8).
+    Modelled weight bytes read per decode step. The model shape comes from `cfg_path`, else the config.json in the
+    local HF cache, else QWEN3_4B_CONFIG. `linear_bytes` is bytes per weight of the 4 per-layer linear layers
+    (2 = bf16, 1 = FP8, ~0.5 = 4-bit plus scales). lm_head stays bf16 (vLLM does not quantize it). Quantization
+    scales are ignored (< 1% for per-channel FP8).
     """
     if cfg_path is None:
-        cfg_path = glob.glob(str(Path.home() / ".cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/*/config.json"))[0]
-    c = json.load(open(cfg_path))
+        cached = glob.glob(str(Path.home() / ".cache/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/*/config.json"))
+        cfg_path = cached[0] if cached else None
+    c = json.loads(Path(cfg_path).read_text()) if cfg_path else QWEN3_4B_CONFIG
     h, L, nh, kv, hd, I, V = (c["hidden_size"], c["num_hidden_layers"], c["num_attention_heads"],
                               c["num_key_value_heads"], c["head_dim"], c["intermediate_size"], c["vocab_size"])
     per_layer = {"qkv_proj": h * (nh + 2 * kv) * hd, "o_proj": nh * hd * h, "gate_up_proj": h * 2 * I,
