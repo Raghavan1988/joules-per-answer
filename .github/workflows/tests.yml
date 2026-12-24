@@ -1,0 +1,33 @@
+# .github/workflows/tests.yml — PURPOSE: run the CPU-only checks on every push and pull request.
+# No GPU, vLLM or model weights are needed: the tests are CPU-only, and the judge re-reads the committed raw files.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install pytest httpx
+      - name: Run the tests
+        run: python -m pytest -q
+      - name: Re-judge the frozen baseline from its raw files
+        # The judge exits 2 on a freeze-hash mismatch, but 0 when a run fails a check, so look for FAIL as well.
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m judge.judge --baseline results/baseline_r1.5.jsonl \
+            --candidates results/baseline_r1.5.jsonl | tee verdict.txt
+          ! grep -q '^FAIL' verdict.txt
