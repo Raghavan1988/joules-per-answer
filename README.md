@@ -4,7 +4,11 @@ This project studies how to reduce GPU energy used for LLM inference while keepi
 
 My main focus is a custom Triton kernel for the decode stage of inference. I want to measure the additional energy saving from this kernel after tuning the settings already available in vLLM. The project includes a measurement harness, a separate judge, and a tuner to make this comparison reproducible.
 
-**Current status:** Baseline measurements are available at two request rates. Kernel profiling, implementation, and evaluation are planned. No energy saving from a custom kernel has been demonstrated yet.
+**Current status (23 December 2026):**
+
+- Tuning existing vLLM settings (configuration B) lowers energy from 90.2 to 56.1 J/correct on the primary workload, a saving of **37.8%** over three passing repeats.
+- The first custom Triton kernel is numerically correct and about 10% faster than vLLM's Marlin kernel at 660 MHz, but it uses about 4 to 6% **more** energy per call. It has not been integrated into vLLM.
+- One further, energy-first kernel iteration is in progress, with its stopping rule fixed in advance. **No energy saving from a custom kernel has been demonstrated yet.**
 
 ## Research question
 
@@ -78,11 +82,21 @@ The judge and experiment identity are frozen before tuning. The tuner may call t
 
 ## Kernel work
 
-The kernel target will be selected from profiling of the actual decode path. Possible directions include reducing repeated memory reads, avoiding intermediate tensors, fusing adjacent operations, or specialising an operation for the observed input shapes.
+Profiling configuration B showed that the per-layer FP8 weight multiplications take about two thirds of GPU kernel time and reach only 53% of the measured memory read bandwidth at 660 MHz. The kernel target is therefore a Triton multiplication with FP8 weights and bf16 activations, shaped for small decode batches. [kernel/PROPOSAL.md](kernel/PROPOSAL.md) gives the evidence and predictions, and [kernel/HELDOUT.md](kernel/HELDOUT.md) declares the held-out sets. Both were written before any kernel result.
 
-Before implementing a candidate, I will check whether the existing backend already performs the proposed optimisation and whether the operation contributes enough to the full workload. Enabling FP8 KV cache alone is a settings change, not a custom kernel contribution.
+The first microbenchmark compared this kernel with vLLM's Marlin kernel, summed over the four linear layers of one decoder layer at batch sizes 1, 4 and 8:
 
-Evaluation will include:
+| Locked clock | Triton time vs Marlin | Triton energy per call vs Marlin |
+|---|---:|---:|
+| 1800 MHz (power-limited) | -5.2 to -5.5% | -1.0 to -2.1% |
+| 1200 MHz | -7.9 to -8.4% | +6.7 to +9.8% |
+| 900 MHz | -8.3 to -8.8% | +2.6 to +8.3% |
+| 660 MHz | -10.2 to -10.5% | +4.5 to +6.3% |
+| 500 MHz | -10.2 to -10.7% | +4.4 to +8.2% |
+
+Source: run `kernelbench-20261220-140307` in [results/kernel_bench.jsonl](results/kernel_bench.jsonl). The speed is bought with extra power, so the predicted energy saving was rejected at the low clocks that matter here.
+
+Complete evaluation of a kernel includes:
 
 - Numerical correctness against the existing operation.
 - Kernel latency and energy on representative inputs.
@@ -108,7 +122,21 @@ Sources: [lower-rate baseline records](results/baseline_r1.5.jsonl) and [higher-
 
 The lower request rate is the primary workload in [workload.json](workload.json). It was selected after observing both baselines and before a judged lever sweep. The higher rate is the secondary workload for checking whether a selected improvement also holds under a different load.
 
-These are baseline results, not optimisation results. Similar power at both rates does not establish maximum serving capacity. See [baseline_report.md](baseline_report.md) for the measurements and their limits.
+These are baseline results, not optimisation results; those follow in the next section. Similar power at both rates does not establish maximum serving capacity. See [baseline_report.md](baseline_report.md) for the measurements and their limits.
+
+## Settings results
+
+Configuration B uses online FP8 weights, vLLM's Marlin linear backend, and a graphics clock locked at 650 MHz (the driver applies 660 MHz). It was compared with the closest alternative using three interleaved repeats each, on the primary workload:
+
+| Configuration | Mean J/correct | Minimum to maximum J/correct | Saving vs A | Repeats passing the judge |
+|---|---:|---:|---:|---:|
+| A: stock vLLM | 90.21 | 89.94 to 90.68 | reference | 3 of 3 |
+| **B: FP8, Marlin, 650 MHz** | **56.11** | 55.09 to 56.67 | **37.8%** | 3 of 3 |
+| FP8, default backend, 750 MHz | 56.14 | 54.79 to 57.34 | not claimed | 1 of 3 |
+
+The alternative has almost the same mean but exceeded the latency limit twice, so it was rejected. Source: [results/b_repeats.jsonl](results/b_repeats.jsonl). Lower clocks save energy here because the GPU stays busy for nearly the whole replay, and FP8 provides the latency headroom that makes a low clock acceptable.
+
+The concurrency and speculative decoding levers have not been measured yet. Configuration B has not been evaluated on the held-out questions or the secondary workload.
 
 ## Reproduce the checks
 
@@ -137,6 +165,7 @@ New GPU measurements also require the model files, supported NVIDIA drivers, and
 | `harness/` | Server lifecycle, request replay, GPU controls, grading, and energy sampling |
 | `judge/` | Independent checks and experiment freeze |
 | `tune/` | Settings search, selection, confirmation, and reporting |
+| `kernel/` | Triton kernel, its correctness check and microbenchmark, profile analysis, proposal, and held-out declaration |
 | `trace/` | Request traces and their generation script |
 | `results/` | Append-only run records and saved raw evidence |
 | `tests/` | CPU tests for measurement logic, integrity, and lifecycle handling |
@@ -149,7 +178,7 @@ This is an ongoing study on one laptop GPU, one model, and a small question set.
 
 The metric covers GPU energy during replay. It excludes host CPU energy, other system components, and facility cooling. Close agreement between the harness and judge does not independently calibrate the power sensor.
 
-Screening configurations use single runs. Final claims require repeated measurements. The planned FP8 experiments use online quantisation. Prefill and decode phase experiments are optional and will be identified separately if performed.
+Screening configurations use single runs. Final claims require repeated measurements. The FP8 experiments use online quantisation. Prefill and decode phase experiments are optional and will be identified separately if performed.
 
 A passing judge means the measured result satisfies the stated limits on the evaluated workload. It is not proof that answer quality is unchanged for every task.
 
