@@ -69,6 +69,12 @@ judge/judge.py             the four checks + integrity; recomputes everything fr
 judge/experiment.json      frozen experiment identity + the exact baseline run_ids (written at freeze)
 judge/judge.sha256         hashes of judge.py and experiment.json (written at freeze)
 tune/sweep.py              lever sweeps, autotune grid, select (cheat demo), confirm, summarize, report
+kernel/PROPOSAL.md         profiling-backed kernel proposal (Step 6a); HELDOUT.md declares the held-out sets (6b)
+kernel/w8a16.py            Triton W8A16 decode GEMM (FP8 weights, bf16 activations) + launch planning
+kernel/check_w8a16.py      numerical correctness of the kernel vs an fp32 reference and Marlin (GPU)
+kernel/bench_w8a16.py      tile tuning and time/energy microbenchmark vs Marlin (GPU) -> results/kernel_bench.jsonl
+kernel/analyze_profile.py  nsys kernel summary -> time by category, modelled bandwidth (CPU-only)
+kernel/bw_peak.py          measured DRAM read/copy peak (GPU) -> results/profile.jsonl
 tests/                     pytest, CPU-only (no GPU, no vLLM needed)
 results/*.jsonl            one JSON line per ATTEMPT (status ok or failed), append-only
 results/raw/<run_id>/      outputs.jsonl + samples.csv (COMMITTED, so anyone can re-run the judge from git),
@@ -235,14 +241,18 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
   (a) failed length+quality, (b) quality+length, (c) latency only, (d) energy_scope only. See worklog.
 
 ### Step 4 — Phase 3: levers, screening (bounded: only enough to establish config B)
-- [ ] Lever 1, clocks: lock at 900, 1200, 1500, 1800, 2100 and 2400 MHz on the full trace. Pick the lowest passing J/correct.
+- [x] Lever 1, clocks: lock at 900, 1200, 1500, 1800, 2100 and 2400 MHz on the full trace. Pick the lowest passing J/correct.
+      Done 2026-12-10/19 at 900–1800 MHz for bf16 and 600–1800 MHz for FP8. 2100 and 2400 were not run.
       Optional if time allows: prefill-only (long prompts, `max_tokens=1`) and decode-only (short prompts, 512 tokens)
       at 3 clock levels, to show that the best clock depends on the phase.
 - [ ] Lever 2, concurrency: `--max-num-seqs` 8, 16, 32 and 64 at the best clock.
-- [ ] Lever 3, FP8: first confirm in the installed vLLM's docs or `--help` that FP8 runs on Ada (sm_89).
+- [x] Lever 3, FP8: first confirm in the installed vLLM's docs or `--help` that FP8 runs on Ada (sm_89).
       Then try `--quantization fp8`, and then also `--kv-cache-dtype fp8`.
+      Done 2026-12-10/19, plus `--linear-backend marlin`. One FP8-KV run: no effect outside single-run noise.
 - [ ] Lever 4, speculative decoding: `--speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_max":4}'`.
       Check the syntax with `vllm serve --help` for the pinned version.
+- **Config B decided 2026-12-19:** FP8 + `--linear-backend marlin` @ 650 MHz (driver 660), 3/3 PASS, mean 56.11 J/correct,
+  −37.8% vs A (`results/b_repeats.jsonl`). Levers 2 and 4 have not been run.
 - A lever counts only if it is outside the baseline range **and** the judge passes it. Null results are recorded, not hidden.
 - **Gate:** a table showing each lever's effect, the judge verdict for each, and one stacked config.
   Before each lever, write its prediction in `worklog.md`.
@@ -262,7 +272,7 @@ Tick each box in this file as it passes. A gate failure stops the line. Record w
 ### Step 6 — Phase 5: kernel (starts right after the freeze, alongside Steps 4–5; integrated by ~24 Dec)
 Ordering: after the Step 3 freeze, go to 6a first. GPU work is still one job at a time, so profiling runs
 between sweep runs, never during them.
-- [ ] **6a Proposal (milestone; no kernel code before it).** Profile stock vLLM (A) now with nsys, then ncu on the
+- [x] **6a Proposal (milestone; no kernel code before it).** Profile stock vLLM (A) now with nsys, then ncu on the
       top kernels at the decode batch sizes the trace produces. Re-profile B once it is known. Write
       `kernel/PROPOSAL.md` covering:
       - the path actually executed (FA2 + CUDA graphs at baseline);
@@ -272,13 +282,16 @@ between sweep runs, never during them.
       - a falsifiable prediction, and the experiment that could reject it.
       Prior estimate: weights ~8.0 GB per bf16 step vs KV ~0.2–0.5 GB, so FP8-KV attention is capped at ~1.5% here;
       screen the weight path, GQA reuse, intermediate tensors and shape specialization, then pick ONE.
-- [ ] **6b Declare the held-out sets before any kernel result.** These are held-out GSM8K questions (disjoint from
+- [x] **6b Declare the held-out sets before any kernel result.** These are held-out GSM8K questions (disjoint from
       the 200), held-out shapes, and the secondary arrival pattern, plus how quality and latency are judged on them.
       Building the held-out trace is a new frozen input, so ask the user first.
 - [ ] **6c Build and validate:**
       - a Triton kernel with correctness tests against the vLLM op (representative and edge cases);
       - an isolated time and energy microbenchmark;
       - integration into vLLM, checking that it really runs under CUDA graphs, without changing frozen flags.
+      Status 2026-12-20: correctness 49/49 PASS. The first microbenchmark was faster but used MORE energy than Marlin at
+      ≤ 1200 MHz. One energy-first iteration is under way; its kill criterion is in `worklog.md` (2026-12-20). Do not
+      start integration unless that criterion is met.
 - [ ] **6d Decide:** A/B/C on the primary trace. Run C with B's settings unchanged, 3 repeats interleaved with B.
       Ablate each change, and vary clocks, batch sizes and context lengths to show where the result holds.
       Report `1 − E_C/E_B` (the headline), `1 − E_B/E_A` and `1 − E_C/E_A`. A null result is reported, with its reason.
