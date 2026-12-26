@@ -641,3 +641,52 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - Check on the loop length: measured power is ~9–10 W lower in the first 2 s of each tc and Marlin loop than afterwards, at the
   same call time. That explains the low tuning values. Skipping the first 2 s of every bench loop gives the same verdict:
   o −2.1%, the other shapes +3.5% to +6.8%, layer sum +4.5%.
+
+**2026-12-26 — CPU-only engineering review.** Replayed the frozen judge on the archived records and the selector on screens plus cheats. Marlin repeats in results/b_repeats.jsonl confirm 56.11 J/correct. Recomputed the four-projection sum for kernelbench-20261225-223359 (+4.5% energy). The stop stands. See review/README.md for power freshness, graph sizes and correctness coverage. No GPU runs or changes to the judge, inputs or results.
+
+**2026-12-26 — CPU-only rebuttal review.** Reproduced kernel.bounds and checked request overlap, power fits and clock assumptions. In kernelbench-20261220-140307 at 660 MHz the time-tuned Triton four-projection sum used 5.3% more energy than Marlin despite a lower fitted power slope. See review/REBUTTAL_RESPONSE.md. No GPU run or change to frozen evidence.
+
+**2026-12-26 — Kernel follow-up proposal, CPU inspection only.** Inspected cached Triton PTX and SASS for gate/up. At M=8, kernelbench-20261225-223359 reported 12.33 mJ per Triton tensor-core call vs 11.44 mJ for Marlin. Proposed isolating FP8 conversion cost in review/GATE_UP_EXPERIMENT.md. No GPU run, new kernel or change to the stop decision.
+
+**2026-12-26 — FP16 weight path for gate_up: plan and prediction, written before any energy run.** New experiment, prompted by
+review/GATE_UP_EXPERIMENT.md. The W8A16 stop decision of 2026-12-25 stands; this has its own rule.
+
+- Seen so far (compile probe only, no energy): the gate_up tensor-core hot loop has 294 instructions, of which 128 convert weights
+  FP8 -> FP16 -> FP32 -> BF16. Stopping at FP16 gives 153 instructions with the same error on one random input.
+- Hypothesis: those extra conversions are a material part of the power gap to Marlin.
+- Change: weights FP8 -> FP16 and an FP16 tensor-core multiply; activations BF16 -> FP16, either once per call (`fp16`) or inside the
+  kernel (`fp16-inline`). FP8 storage, tile, FP32 accumulator, scales and BF16 output unchanged. Control `t1` has the same simplified
+  bounds checks but keeps BF16, so `fp16` vs `t1` isolates the format.
+- Gate 0, activation range: every input of the 144 linears must stay below 65,504 / 4 on the primary questions and B's own answers.
+  If not, the activations need scaling and the benchmark waits.
+- Gate 1, correctness: all 256 FP8 values decode exactly; tuned launches at M = 1-10 within Marlin's error + 1e-3 (unchanged tolerance).
+- Measurement: 660 MHz, gate_up, implementations alternated in rotating order, load pre-roll before each block, Marlin measured twice
+  per round as a noise control. Primary comparison: energy per call at M = 8, paired by round. Also M = 1, 4, 10.
+- Prediction at M = 8: `fp16` uses 5-10% less energy than the current kernel and lands between 3% below and 2% above Marlin.
+- Rule: competitive only if the mean over M = 1/4/8/10 is >= 3% below Marlin and the M = 8 gap exceeds the Marlin-vs-Marlin gap. Then
+  extend to the other shapes. Otherwise report the mechanism result and stop. No serving claim either way.
+
+**2026-12-26 — FP16 weight path: result, `fp16bench-20261226-104719`.** gate_up, 660 MHz, 48 blocks of 10 s, every sample at 660 MHz,
+coverage 1.000. Energy per call against Marlin, paired by round:
+
+| M | Rounds | current | fp16 | fp16-inline | Marlin repeated |
+|---|---|---|---|---|---|
+| 8 (primary) | 4 | +8.51% | +6.52% | +7.41% | +0.08% (range −0.33 to +0.83) |
+| 1 | 2 | +7.02% | +4.81% | +5.49% | – |
+| 4 | 2 | +8.06% | +5.62% | +6.78% | – |
+| 10 | 2 | +5.69% | +3.81% | +4.77% | – |
+| **Mean** | | **+7.31%** | **+5.18%** | **+6.11%** | – |
+
+- Gate 0 PASS: largest activation 8,512 (`down`, prompt positions); gate_up 384. Gate 1 PASS: 60/60 with the tuned launches,
+  including all 256 FP8 values and real gate_up activations. This also checks the tuned tensor-core launches, never checked before.
+- **Rule NOT met: stop.** Needed >= 3% below Marlin on average; `fp16` is 5.18% above. Not extended to other shapes.
+- Prediction WRONG. Predicted 5-10% below the current kernel and −3% to +2% against Marlin. Measured −1.8% (paired) and +6.5% at M = 8.
+- Mechanism, from the archived binaries (hot-loop instructions): `current` 292-293, `t1` 272, `fp16-inline` 244-246, `fp16` 171. The inline
+  version removes the weight detour but converts activations in the loop, which puts most of the instructions back.
+- At M = 8 against `t1`, `fp16` (37% fewer instructions) saves 1.2% energy and `fp16-inline` 0.4%. Conversion is a real but minor cost.
+- `fp16` is 4.4% (about 6 us) slower than `t1`, `fp16-inline` is not: most likely the separate activation copy each call. That copy also
+  costs energy, so `fp16` understates the format change. MODEL: at 30-60 W for those 6 us, removing it would still leave ~+3.5-5% at M = 8.
+- Not explained yet: all variants stage the weights through shared memory (LDGSTS, then LDS.64) with two barriers per iteration. Whether
+  that is the rest of the gap is a hypothesis, not a finding (T3 in review/GATE_UP_EXPERIMENT.md).
+- The archived `current` binary has SHA-256 `4b28fe57e8e9...`, the one review/GATE_UP_EXPERIMENT.md inspected: its identity is confirmed.
+- Limits: random weights and activations in the energy loops; one session; 2 rounds only at M = 1, 4, 10.
