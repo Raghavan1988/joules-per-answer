@@ -1,0 +1,98 @@
+Your GPU does not have native support for FP8 computation but FP8 quantization is being used. Weight-only FP8 compression will be used leveraging the Marlin kernel. This may degrade performance for compute-heavy workloads.
+[bench] c660-qkv-m1-marlin                   53.8 us     292 GB/s (52%)   71.0 W    3827.4 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-qkv-m1-triton-tc                50.7 us     310 GB/s (55%)   76.2 W    3868.1 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-qkv-m1-triton-cc                65.1 us     242 GB/s (43%)   70.9 W    4619.4 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-qkv-m4-marlin                   53.8 us     292 GB/s (52%)   70.4 W    3795.0 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-qkv-m4-triton-tc                50.9 us     309 GB/s (55%)   76.8 W    3919.7 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-qkv-m4-triton-cc               106.3 us     148 GB/s (26%)   66.4 W    7057.7 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-qkv-m8-marlin                   53.8 us     292 GB/s (52%)   69.7 W    3755.2 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-qkv-m8-triton-tc                51.3 us     307 GB/s (55%)   76.8 W    3941.7 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-qkv-m8-triton-cc               244.1 us      64 GB/s (11%)   59.6 W   14546.8 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-qkv-m10-marlin                  58.7 us     268 GB/s (48%)   69.0 W    4057.6 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-qkv-m10-triton-tc               51.3 us     306 GB/s (55%)   80.4 W    4136.0 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-qkv-m10-triton-cc              446.1 us      35 GB/s (6%)   53.6 W   23906.6 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-o-m1-marlin                     44.8 us     234 GB/s (42%)   64.6 W    2904.6 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-o-m1-triton-tc                  37.7 us     278 GB/s (50%)   73.6 W    2778.8 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-o-m1-triton-cc                  57.9 us     181 GB/s (32%)   69.5 W    4025.7 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-o-m4-marlin                     44.7 us     234 GB/s (42%)   64.1 W    2876.1 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-o-m4-triton-tc                  38.3 us     274 GB/s (49%)   73.1 W    2803.1 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-o-m4-triton-cc                  77.2 us     136 GB/s (24%)   62.8 W    4855.6 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-o-m8-marlin                     44.7 us     234 GB/s (42%)   62.8 W    2813.1 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-o-m8-triton-tc                  38.3 us     274 GB/s (49%)   72.5 W    2781.7 uJ/call  clk 660
+[gpu] cooling: 54°C -> target ≤50°C
+[bench] c660-o-m8-triton-cc                 130.7 us      80 GB/s (14%)   52.1 W    6814.8 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-o-m10-marlin                    49.0 us     214 GB/s (38%)   60.6 W    2973.7 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-o-m10-triton-tc                 38.2 us     275 GB/s (49%)   76.3 W    2919.2 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-o-m10-triton-cc                193.7 us      54 GB/s (10%)   48.1 W    9320.5 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-gate_up-m1-marlin              138.0 us     361 GB/s (64%)   79.9 W   11040.5 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-gate_up-m1-triton-tc           133.4 us     373 GB/s (67%)   90.0 W   12016.9 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-gate_up-m1-triton-cc           150.3 us     331 GB/s (59%)   84.8 W   12738.4 uJ/call  clk 660
+[gpu] cooling: 55°C -> target ≤50°C
+[bench] c660-gate_up-m4-marlin              137.7 us     362 GB/s (64%)   78.4 W   10806.8 uJ/call  clk 660
+[gpu] cooling: 55°C -> target ≤50°C
+[bench] c660-gate_up-m4-triton-tc           132.6 us     376 GB/s (67%)   87.7 W   11647.8 uJ/call  clk 660
+[gpu] cooling: 55°C -> target ≤50°C
+[bench] c660-gate_up-m4-triton-cc           235.0 us     212 GB/s (38%)   81.2 W   19088.2 uJ/call  clk 660
+[gpu] cooling: 54°C -> target ≤50°C
+[bench] c660-gate_up-m8-marlin              138.0 us     361 GB/s (64%)   82.8 W   11443.7 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-gate_up-m8-triton-tc           132.9 us     375 GB/s (67%)   92.7 W   12332.2 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-gate_up-m8-triton-cc           635.8 us      78 GB/s (14%)   68.8 W   43739.2 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-gate_up-m10-marlin             142.1 us     350 GB/s (62%)   79.6 W   11321.8 uJ/call  clk 660
+[gpu] cooling: 54°C -> target ≤50°C
+[bench] c660-gate_up-m10-triton-tc          132.4 us     376 GB/s (67%)   89.3 W   11835.7 uJ/call  clk 660
+[gpu] cooling: 55°C -> target ≤50°C
+[bench] c660-gate_up-m10-triton-cc         1118.4 us      45 GB/s (8%)   58.3 W   65242.8 uJ/call  clk 660
+[gpu] cooling: 54°C -> target ≤50°C
+[bench] c660-down-m1-marlin                  82.2 us     303 GB/s (54%)   71.4 W    5878.1 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m1-triton-tc               75.9 us     328 GB/s (58%)   79.7 W    6057.1 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m1-triton-cc               83.9 us     297 GB/s (53%)   85.7 W    7182.8 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-down-m4-marlin                  82.2 us     303 GB/s (54%)   73.5 W    6054.6 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m4-triton-tc               76.7 us     325 GB/s (58%)   81.9 W    6286.6 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m4-triton-cc              166.2 us     150 GB/s (27%)   71.9 W   11956.8 uJ/call  clk 660
+[gpu] cooling: 53°C -> target ≤50°C
+[bench] c660-down-m8-marlin                  82.2 us     303 GB/s (54%)   74.6 W    6148.6 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m8-triton-tc               77.1 us     323 GB/s (58%)   84.6 W    6527.2 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-down-m8-triton-cc              373.5 us      67 GB/s (12%)   62.6 W   23379.9 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m10-marlin                 88.4 us     282 GB/s (50%)   69.8 W    6175.0 uJ/call  clk 660
+[gpu] cooling: 52°C -> target ≤50°C
+[bench] c660-down-m10-triton-tc              77.6 us     321 GB/s (57%)   81.6 W    6333.6 uJ/call  clk 660
+[gpu] cooling: 51°C -> target ≤50°C
+[bench] c660-down-m10-triton-cc             693.4 us      36 GB/s (6%)   54.1 W   37513.1 uJ/call  clk 660
+[bench] done -> /home/raghavan/joules-per-answer/results/kernel_bench.jsonl  (kernelbench-20261225-223359)
+rc=0
