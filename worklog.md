@@ -557,3 +557,15 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   (273 cool-down waits). Changes: log each candidate with a timestamp, and save picks after each shape
   (`kernel/tuned_energy.partial.json`). Before the next tune: reboot, then run compute-sanitizer memcheck on the full
   cc grid for gate_up. No GPU work until the reboot.
+
+**2026-12-23 Repo upkeep (CPU only; no GPU runs, no new measurements)**
+- `a8d9236` `kernel/analyze_profile.py`: falls back to built-in Qwen3-4B dimensions when the model is not in the HF cache.
+- `9a384c1` `tests/test_analyze_profile.py`: pins kernel categories and the byte model. The committed profile
+  `profile-marlin-clk650-20261219-222109` still gives 18.25 ms per step and 53% of the read peak.
+- `7e516c2` `tests/test_cheat_records.py`: covers the busy-energy cheat record builder (judge test d).
+- `4b578c6` `.github/workflows/tests.yml`: CI runs the CPU tests and re-judges the frozen baseline from its raw files.
+- `9289751` `README.md`: adds config B (56.11 J/correct, −37.8% vs A) and the first kernel microbenchmark
+  (`kernelbench-20261220-140307`: faster than Marlin, but more energy per call at ≤ 1200 MHz).
+- `26e6108` `AGENTS.md`: ticks lever 1, lever 3, 6a and 6b, notes what was not run, and adds `kernel/` to the layout.
+- Checks: 226 tests pass locally, and CI passes. `judge/`, the traces and `results/` are unchanged.
+- Next is unchanged: reboot, then memcheck the gate_up cc grid before re-running the energy tuning.
