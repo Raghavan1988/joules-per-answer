@@ -1,0 +1,607 @@
+  21:19:18 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+  21:19:21 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+  21:19:24 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+  21:19:26 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:19:31 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:19:38 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:19:45 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:19:56 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:20:05 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:20:16 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:20:29 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:20:40 qkv tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:20:53 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:21:04 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:21:17 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:21:30 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:21:43 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:21:59 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:22:12 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:22:29 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:22:54 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:23:09 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:23:14 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:23:19 qkv tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:23:26 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:23:33 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:23:40 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:23:47 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:23:54 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:24:01 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:24:09 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:24:18 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:24:25 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:24:36 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:24:45 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:24:54 qkv tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:25:07 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:25:18 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:25:29 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:25:40 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:25:53 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:26:06 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:26:18 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:26:37 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:26:58 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:27:23 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:27:44 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:28:05 qkv tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+[tune-energy] qkv tc: {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 2, 'num_warps': 4, 'uj_at_tune': 3462.5, 'us_at_tune': 51.2, 'm': 8}
+  21:28:30 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:28:53 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:29:18 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:29:49 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:30:14 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:30:37 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:31:00 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:31:29 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:31:54 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:32:15 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:32:36 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:32:59 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:33:18 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:33:39 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:34:05 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:34:26 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:34:47 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:35:06 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:35:21 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:35:32 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:35:45 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:36:06 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:36:29 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:36:44 qkv cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:36:59 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:37:18 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:37:33 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:37:48 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:38:05 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:38:24 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:38:39 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:38:54 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:39:09 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:39:26 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:39:38 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:39:51 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:40:04 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:40:17 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:40:28 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:40:41 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:40:54 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:41:07 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:41:20 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:41:39 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:41:52 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:42:03 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:42:16 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:42:27 qkv cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:42:38 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:42:47 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:42:56 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:43:13 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:43:28 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:43:43 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:43:56 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:44:11 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:44:24 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:44:39 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:44:52 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:45:04 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:45:17 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:45:30 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:45:41 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:45:54 qkv cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+[tune-energy] qkv cc: {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 2, 'uj_at_tune': 6638.0, 'us_at_tune': 106.19, 'm': 4}
+  21:46:07 o tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:46:20 o tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:46:33 o tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:46:48 o tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:47:05 o tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:47:20 o tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:47:33 o tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:47:46 o tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:48:03 o tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:48:18 o tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:48:30 o tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:48:41 o tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:48:54 o tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:49:09 o tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:49:20 o tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:49:31 o tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:49:46 o tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:49:57 o tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:50:10 o tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:50:22 o tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:50:45 o tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:51:10 o tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:51:31 o tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:51:54 o tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:52:11 o tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:52:26 o tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:52:39 o tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:52:50 o tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:53:15 o tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  21:53:36 o tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:53:52 o tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:54:09 o tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:54:24 o tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:54:29 o tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:54:36 o tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:54:43 o tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:54:48 o tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:54:53 o tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:54:58 o tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:55:05 o tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:55:09 o tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:55:14 o tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+  21:55:17 o tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:55:22 o tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:55:27 o tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:55:32 o tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+  21:55:35 o tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:55:40 o tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+[tune-energy] o tc: {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 4, 'uj_at_tune': 2453.2, 'us_at_tune': 38.22, 'm': 8}
+  21:55:45 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:55:50 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+  21:55:53 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:55:57 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:56:02 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:56:07 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:56:12 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:56:17 o cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:56:22 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+  21:56:25 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+  21:56:28 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+  21:56:31 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+  21:56:34 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:56:39 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:56:43 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+  21:56:46 o cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+  21:56:49 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 2}
+  21:56:52 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:56:57 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:57:02 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+  21:57:05 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 2}
+  21:57:08 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+  21:57:11 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 2}
+  21:57:14 o cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:57:19 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:57:24 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+  21:57:27 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+  21:57:30 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+  21:57:33 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+  21:57:35 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+  21:57:38 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:57:43 o cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+  21:57:46 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:57:51 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:57:56 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:58:01 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:06 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:11 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:16 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:21 o cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:26 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  21:58:37 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:46 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:58:55 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:59:06 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:59:13 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:59:20 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:59:29 o cc {'path': 'cc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  21:59:36 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:59:43 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  21:59:52 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:01 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:13 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:22 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:31 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:40 o cc {'path': 'cc', 'block_n': 64, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:45 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:52 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:00:57 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:01:02 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:01:07 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:01:12 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:01:17 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:01:22 o cc {'path': 'cc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+[tune-energy] o cc: {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 4, 'uj_at_tune': 4219.5, 'us_at_tune': 77.25, 'm': 4}
+  22:01:27 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:01:32 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:01:41 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:01:50 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:01:59 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:02:10 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:02:17 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:02:27 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:02:36 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:02:45 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:02:56 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:03:05 gate_up tc {'path': 'tc', 'block_n': 16, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:03:14 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:03:21 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:03:30 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:03:37 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:03:46 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:03:53 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:04:02 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:04:11 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:04:20 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:04:29 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:04:36 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:04:45 gate_up tc {'path': 'tc', 'block_n': 32, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:04:54 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:05:04 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:05:13 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:05:22 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:05:31 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:05:38 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:05:49 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:05:58 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:06:09 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:06:16 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:06:25 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:06:34 gate_up tc {'path': 'tc', 'block_n': 64, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:06:43 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:06:54 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:07:07 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:07:16 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:07:23 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:07:36 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:07:43 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:07:52 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:08:01 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:08:24 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:08:41 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:08:58 gate_up tc {'path': 'tc', 'block_n': 128, 'block_k': 256, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+[tune-energy] gate_up tc: {'path': 'tc', 'block_n': 64, 'block_k': 128, 'split_k': 1, 'num_warps': 4, 'uj_at_tune': 10195.3, 'us_at_tune': 132.87, 'm': 8}
+  22:09:09 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:09:22 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:09:31 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:09:42 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:09:51 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:10:00 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:10:09 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:10:18 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:10:32 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:10:53 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:11:04 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:11:21 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:11:34 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 54°C -> target ≤50°C
+  22:11:47 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:11:58 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:12:11 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 64, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:12:22 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:12:31 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:12:40 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:12:49 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:13:00 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:13:09 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:13:21 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:13:30 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 128, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:13:41 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+  22:13:48 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:13:57 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:14:06 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 2, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:14:19 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 4, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:14:32 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 4, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:14:49 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 8, 'num_warps': 2}
+[gpu] cooling: 52°C -> target ≤50°C
+  22:14:56 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 32, 'split_k': 8, 'num_warps': 4}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:15:05 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 2}
+[gpu] cooling: 53°C -> target ≤50°C
+  22:15:12 gate_up cc {'path': 'cc', 'block_n': 32, 'block_k': 64, 'split_k': 1, 'num_warps': 4}
+[gpu] cooling: 51°C -> target ≤50°C
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/raghavan/joules-per-answer/kernel/bench_w8a16.py", line 347, in <module>
+    main()
+  File "/home/raghavan/joules-per-answer/kernel/bench_w8a16.py", line 343, in main
+    {"tune": cmd_tune, "bench": cmd_bench, "tune-energy": cmd_tune_energy}[a.cmd](a)
+  File "/home/raghavan/joules-per-answer/kernel/bench_w8a16.py", line 227, in cmd_tune_energy
+    check_machine_state(nvml, "during")
+  File "/home/raghavan/joules-per-answer/harness/gpu.py", line 212, in check_machine_state
+    raise MachineStateError(f"machine not in measurement state {when} the run: " + "; ".join(problems))
+harness.gpu.MachineStateError: machine not in measurement state during the run: AC adapter not online (False): plug the laptop in; GPU power limit is 50.0 W, expected 115.0 W (on battery or a different laptop power mode?)
+rc=1
