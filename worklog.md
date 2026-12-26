@@ -569,3 +569,16 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
 - `26e6108` `AGENTS.md`: ticks lever 1, lever 3, 6a and 6b, notes what was not run, and adds `kernel/` to the layout.
 - Checks: 226 tests pass locally, and CI passes. `judge/`, the traces and `results/` are unchanged.
 - Next is unchanged: reboot, then memcheck the gate_up cc grid before re-running the energy tuning.
+
+**2026-12-25 Step 6c: memcheck of the gate_up cc grid** (after the reboot; `compute-sanitizer` 2026.4.0, no energy measured)
+- Hypothesis: the 2026-12-20 crash came from an out-of-bounds access in the cc kernel or its reduce kernel.
+- Setup: gate_up (K = 2560, N = 19456), M = 4, the `tune-energy` cc grid: 64 launches (8 of 72 are refused by
+  `plan_launch`). 4 KiB padding, default clocks. Eager pass: one call each, exact-sized allocations, PyTorch caching off.
+  Graph pass: 50-call CUDA graphs with 6 weight copies, as in the tuner, each replayed twice.
+- Positive control: an output buffer half the needed size gives 469 errors, so the setup detects overflows. It also
+  logged one Xid 43 (21:15:23), which is expected from the planted error. Recovery action stayed None.
+- Measured: **0 errors in both passes.** Max relative error vs fp32: 2.8e-3. No further Xid.
+- Interpretation: the hypothesis is not supported. The original Xid 31 was on GR0_PBDMA0 / HUBCLIENT_ESC (command fetch,
+  not a shader load), and `modprobe` hit the same fault on CE2_PBDMA0 a second later. That points towards driver or GPU
+  state, but the cause is still not established.
+- Not covered: the 660 MHz lock, and the tuner's sustained 2 s replay loops. The crash could recur in the next tune.
