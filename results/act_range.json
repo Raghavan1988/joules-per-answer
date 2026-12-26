@@ -1,0 +1,94 @@
+{
+ "answers_from": "marlin-clk650-20261219-215914-c36fa1",
+ "questions": 200,
+ "rows": [
+  {
+   "linear": "qkv",
+   "part": "prompt",
+   "max": 186.0,
+   "layer": 33,
+   "n": 1918586880,
+   "over": 0,
+   "sub": 927481,
+   "lost": 320,
+   "headroom": 352.1720430107527
+  },
+  {
+   "linear": "qkv",
+   "part": "answer",
+   "max": 178.0,
+   "layer": 35,
+   "n": 4958484480,
+   "over": 0,
+   "sub": 1935847,
+   "lost": 797,
+   "headroom": 368.0
+  },
+  {
+   "linear": "o",
+   "part": "prompt",
+   "max": 48.25,
+   "layer": 34,
+   "n": 3069739008,
+   "over": 0,
+   "sub": 4873637,
+   "lost": 4456,
+   "headroom": 1357.5958549222798
+  },
+  {
+   "linear": "o",
+   "part": "answer",
+   "max": 63.5,
+   "layer": 35,
+   "n": 7933575168,
+   "over": 0,
+   "sub": 11533666,
+   "lost": 11245,
+   "headroom": 1031.5590551181103
+  },
+  {
+   "linear": "gate_up",
+   "part": "prompt",
+   "max": 384.0,
+   "layer": 35,
+   "n": 1918586880,
+   "over": 0,
+   "sub": 382003,
+   "lost": 254,
+   "headroom": 170.58333333333334
+  },
+  {
+   "linear": "gate_up",
+   "part": "answer",
+   "max": 106.0,
+   "layer": 34,
+   "n": 4958484480,
+   "over": 0,
+   "sub": 677177,
+   "lost": 872,
+   "headroom": 617.9622641509434
+  },
+  {
+   "linear": "down",
+   "part": "prompt",
+   "max": 8512.0,
+   "layer": 6,
+   "n": 7290630144,
+   "over": 0,
+   "sub": 112680644,
+   "lost": 334652,
+   "headroom": 7.695488721804511
+  },
+  {
+   "linear": "down",
+   "part": "answer",
+   "max": 3824.0,
+   "layer": 16,
+   "n": 18842241024,
+   "over": 0,
+   "sub": 327891306,
+   "lost": 1015639,
+   "headroom": 17.12970711297071
+  }
+ ]
+}
