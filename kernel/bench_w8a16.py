@@ -185,6 +185,20 @@ def candidates(path: str):
                         yield {"path": "cc", "block_n": bn, "block_k": bk, "split_k": sk, "num_warps": nw}
 
 
+def tune_settings(a) -> dict:
+    return {"clock_mhz": a.clock, "seconds": a.seconds, "start_temp_c": a.start_temp}
+
+
+def load_partial(path: Path, a) -> dict:
+    """Finished picks of an interrupted tune-energy run. Refuses picks made under other settings."""
+    if not path.exists():
+        raise SystemExit(f"--resume: {path} does not exist")
+    results = json.loads(path.read_text())
+    if results.get("_settings") != tune_settings(a):
+        raise SystemExit(f"--resume: {path.name} was made with {results.get('_settings')}, not {tune_settings(a)}")
+    return results
+
+
 def cmd_tune_energy(a) -> None:
     """Pick, per shape and path, the launch with the lowest MEASURED energy per call (discovery shapes only)."""
     import torch
@@ -193,8 +207,9 @@ def cmd_tune_energy(a) -> None:
     from harness.gpu import assert_gpu_idle, check_machine_state, gpu_lock, locked_clocks, wait_for_temp
 
     nvml = Nvml()
-    results = {"tc": {}, "cc": {}}
     tune_m = {"tc": 8, "cc": 4}
+    partial = TUNED_ENERGY.with_suffix(".partial.json")
+    results = load_partial(partial, a) if a.resume else {"tc": {}, "cc": {}}
     with gpu_lock():
         assert_gpu_idle(nvml)
         check_machine_state(nvml, "before")
@@ -204,6 +219,9 @@ def cmd_tune_energy(a) -> None:
                 scale = expand_scale(sc, n, widths)
                 ws_q = [w_q] + [w_q.clone() for _ in range(n_copies(n, k) - 1)]
                 for path, m in tune_m.items():
+                    if results[path].get(name):
+                        print(f"[tune-energy] {name} {path}: kept from {partial.name}", flush=True)
+                        continue
                     x = torch.randn(m, k, device="cuda").to(torch.bfloat16)
                     out = torch.empty(m, n, dtype=torch.bfloat16, device="cuda")
                     best = None
@@ -232,7 +250,8 @@ def cmd_tune_energy(a) -> None:
                             best = {**cand, "uj_at_tune": round(uj, 1), "us_at_tune": round(us, 2), "m": m}
                     results[path][name] = best
                     print(f"[tune-energy] {name} {path}: {best}", flush=True)
-                    TUNED_ENERGY.with_suffix(".partial.json").write_text(json.dumps(results, indent=2) + "\n")
+                    results["_settings"] = tune_settings(a)
+                    partial.write_text(json.dumps(results, indent=2) + "\n")
     results["_meta"] = {"clock_mhz": a.clock, "seconds": a.seconds, "objective": "energy per call",
                         "timestamp": datetime.now().isoformat(timespec="seconds"),
                         "note": "tuned on discovery shapes only (kernel/HELDOUT.md)"}
@@ -339,6 +358,7 @@ def main(argv=None) -> None:
     e.add_argument("--clock", type=int, default=660)
     e.add_argument("--seconds", type=float, default=2.0)
     e.add_argument("--start-temp", type=float, default=50.0)
+    e.add_argument("--resume", action="store_true", help="keep finished picks from tuned_energy.partial.json")
     a = p.parse_args(argv)
     {"tune": cmd_tune, "bench": cmd_bench, "tune-energy": cmd_tune_energy}[a.cmd](a)
 
