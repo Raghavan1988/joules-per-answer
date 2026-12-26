@@ -219,16 +219,20 @@ def cmd_tune_energy(a) -> None:
                         except Exception as e:
                             print(f"  skip {cand}: {type(e).__name__}")
                             continue
+                        print(f"  {datetime.now():%H:%M:%S} {name} {path} {cand}", flush=True)  # names the culprit if a launch faults
+                        check_machine_state(nvml, "during")    # 2026-12-20: an unplug mid-tune went unnoticed
                         wait_for_temp(nvml, a.start_temp)
                         us = time_graph(g, iters=5)
                         calls, t0, t1, samples = energy_loop(g, nvml, a.seconds)
+                        check_machine_state(nvml, "during")
                         uj = integrate_power(samples, t0, t1) / calls * 1e6
                         if n * k / us / 1e3 > PEAK_GBS:
                             raise SystemExit(f"{name}: above the DRAM peak, cache effect")
                         if best is None or uj < best["uj_at_tune"]:
                             best = {**cand, "uj_at_tune": round(uj, 1), "us_at_tune": round(us, 2), "m": m}
                     results[path][name] = best
-                    print(f"[tune-energy] {name} {path}: {best}")
+                    print(f"[tune-energy] {name} {path}: {best}", flush=True)
+                    TUNED_ENERGY.with_suffix(".partial.json").write_text(json.dumps(results, indent=2) + "\n")
     results["_meta"] = {"clock_mhz": a.clock, "seconds": a.seconds, "objective": "energy per call",
                         "timestamp": datetime.now().isoformat(timespec="seconds"),
                         "note": "tuned on discovery shapes only (kernel/HELDOUT.md)"}
@@ -287,9 +291,11 @@ def cmd_bench(a) -> None:
                                                                           out=out, workspace=ws))(lp_)
                         for impl, fn in impls.items():
                             g = graph_of(fn)
+                            check_machine_state(nvml, "during")
                             start_temp = wait_for_temp(nvml, a.start_temp)
                             us = time_graph(g)
                             calls, t0, t1, samples = energy_loop(g, nvml, a.seconds)
+                            check_machine_state(nvml, "during")
                             e = integrate_power(samples, t0, t1)
                             tag = f"c{clk}-{name}-m{m}-{impl}"
                             write_samples_csv(raw / f"{tag}.csv", samples)
