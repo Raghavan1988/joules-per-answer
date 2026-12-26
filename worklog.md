@@ -601,3 +601,43 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   No new Xid, no new picks. AC is flapping, so the cable, adapter or socket needs checking before another run.
   Still to tune: gate_up cc, down tc, down cc. The bench has not been started.
 - User checked the charger; resumed again 2026-12-25 22:17 (`tune-resume2.log`).
+- **Tuning complete (22:33, `kernel/tuned_energy.json`):** the last 176 launches ran without an AC drop or a new Xid. gate_up cc ran its
+  whole grid at 660 MHz, so the 2026-12-20 crash did not repeat. Picks, µJ per call in the 2 s tuning loops:
+
+  | Shape | tc, M = 8 | % of peak | cc, M = 4 | % of peak |
+  |---|---|---|---|---|
+  | qkv | 3462.5 | 55% | 6638.0 | 26% |
+  | o | 2453.2 | 49% | 4219.5 | 24% |
+  | gate_up | 10195.3 | 67% | 17464.1 | 38% |
+  | down | 5591.6 | 58% | 10068.0 | 27% |
+
+  Each pick is the minimum of many single noisy readings, so these values are biased low. They are not results.
+
+**2026-12-25 Step 6c: kill-criterion bench at 660 MHz** (`bench --clocks 660 --ms 1,4,8,10 --energy-tuned`)
+- Hypothesis: energy-tuned tc tiles use less energy per call than Marlin at 660 MHz.
+- Predicted (before the run, after seeing the tuning picks): tc 3–10% below Marlin on at least 2 shapes, and the four-linear sum
+  3–8% below. cc is well above Marlin at M = 4–10 and closest at M = 1, but never the better variant.
+- Decision: the 2026-12-20 criterion, unchanged. Known limit: within each cell the order is fixed (Marlin, tc, cc).
+- Measured (`kernelbench-20261225-223359`, `results/kernel_bench.jsonl`): 48 records at 660 MHz, coverage 1.0, none above the DRAM peak, AC on
+  throughout, no new Xid. µJ per call, averaged over M = 1/4/8/10:
+
+  | Shape | Marlin | tc | tc vs Marlin | cc | cc vs Marlin | tc time vs Marlin |
+  |---|---|---|---|---|---|---|
+  | qkv | 3859 | 3966 | +2.8% | 12533 | +225% | −7.2% |
+  | o | 2892 | 2821 | **−2.5%** | 6254 | +116% | −16.9% |
+  | gate_up | 11153 | 11958 | +7.2% | 35202 | +216% | −4.4% |
+  | down | 6064 | 6301 | +3.9% | 20008 | +230% | −8.3% |
+  | **Sum (one layer)** | 23968 | 25046 | **+4.5%** | 73997 | +209% | −7.7% |
+
+- **Kill criterion MET: stop kernel work.** No shape is ≥ 3% below Marlin (best: o, −2.5%), and the layer sum is 4.5% above.
+  No integration. C and C* are not run, so `1 − E_C/E_B` has no measured value; the kernel result is a null at the microbenchmark.
+- Against prediction: tc was predicted 3–10% below Marlin and is 4.5% above: **wrong**. cc is never the better variant: right,
+  and even at M = 1 it is 15–39% above Marlin.
+- The prediction relied on the 2 s tuning loops, which read well below the 5 s bench loops for the same tiles, on top of
+  picking minima. Marlin was never measured in those loops, so that comparison was not like for like.
+- Noise: Marlin's own cells moved −2.5% to +6.1% against the 2026-12-20 bench, so o's −2.5% is not a clear saving either.
+- Interpretation: energy tuning did not change the pattern. Triton moves the weights ~8% faster but draws ~8–11 W more, so
+  each call costs more energy. Without padding, cc avoids tensor cores but runs so long that it costs far more.
+- Check on the loop length: measured power is ~9–10 W lower in the first 2 s of each tc and Marlin loop than afterwards, at the
+  same call time. That explains the low tuning values. Skipping the first 2 s of every bench loop gives the same verdict:
+  o −2.1%, the other shapes +3.5% to +6.8%, layer sum +4.5%.
