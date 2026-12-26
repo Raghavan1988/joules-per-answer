@@ -582,3 +582,22 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   not a shader load), and `modprobe` hit the same fault on CE2_PBDMA0 a second later. That points towards driver or GPU
   state, but the cause is still not established.
 - Not covered: the 660 MHz lock, and the tuner's sustained 2 s replay loops. The crash could recur in the next tune.
+
+**2026-12-25 Step 6c: energy tuning re-run at 660 MHz** (`bench_w8a16 tune-energy`; third attempt, discovery shapes only)
+- Hypothesis: tile choices picked by measured energy per call can bring the Triton kernel below Marlin, mainly through the
+  cc path at small M, which does no 16-row padding.
+- Setup: 448 launches (tc at M = 8, cc at M = 4), 2 s loop each, start temperature ≤ 50 °C, AC, `performance` profile
+  (it was `balanced`, now set back). Log: `results/raw/tune-energy-20261225-211914/tune.log`.
+- Predicted (before the run): energy-tuned tc uses 2–5% less energy per call than the time-tuned tc did, so it lands near Marlin,
+  not clearly below it. cc at M = 4 is slower than tc at M = 8 but draws less power. No repeat of the Xid 31.
+- This run only picks tiles. The kill criterion (2026-12-20) is decided by the interleaved bench that follows.
+- **Interrupted at 22:15 after 311 of 448 launches:** the laptop lost AC power, the limit fell to 50 W, and the state check stopped
+  the run. No new Xid. Five of the eight picks were finished, with AC and the limit checked around every launch, so
+  they are kept: qkv tc/cc, o tc/cc, gate_up tc.
+- Added `tune-energy --resume`: keeps finished picks from `tuned_energy.partial.json` and refuses if the clock, loop length or start
+  temperature differ. `_settings` was added by hand to this partial file (the run used the defaults: 660 MHz, 2 s, 50 °C).
+  Resumed the same evening for gate_up cc, down tc and down cc.
+- **Resume stopped too (22:16):** AC dropped again on the third launch and came back seconds later (upower: online at 22:16:10).
+  No new Xid, no new picks. AC is flapping, so the cable, adapter or socket needs checking before another run.
+  Still to tune: gate_up cc, down tc, down cc. The bench has not been started.
+- User checked the charger; resumed again 2026-12-25 22:17 (`tune-resume2.log`).
