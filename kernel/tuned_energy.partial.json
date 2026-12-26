@@ -1,0 +1,91 @@
+{
+  "tc": {
+    "qkv": {
+      "path": "tc",
+      "block_n": 64,
+      "block_k": 128,
+      "split_k": 2,
+      "num_warps": 4,
+      "uj_at_tune": 3462.5,
+      "us_at_tune": 51.2,
+      "m": 8
+    },
+    "o": {
+      "path": "tc",
+      "block_n": 32,
+      "block_k": 128,
+      "split_k": 2,
+      "num_warps": 4,
+      "uj_at_tune": 2453.2,
+      "us_at_tune": 38.22,
+      "m": 8
+    },
+    "gate_up": {
+      "path": "tc",
+      "block_n": 64,
+      "block_k": 128,
+      "split_k": 1,
+      "num_warps": 4,
+      "uj_at_tune": 10195.3,
+      "us_at_tune": 132.87,
+      "m": 8
+    },
+    "down": {
+      "path": "tc",
+      "block_n": 32,
+      "block_k": 256,
+      "split_k": 2,
+      "num_warps": 4,
+      "uj_at_tune": 5591.6,
+      "us_at_tune": 77.13,
+      "m": 8
+    }
+  },
+  "cc": {
+    "qkv": {
+      "path": "cc",
+      "block_n": 16,
+      "block_k": 128,
+      "split_k": 2,
+      "num_warps": 2,
+      "uj_at_tune": 6638.0,
+      "us_at_tune": 106.19,
+      "m": 4
+    },
+    "o": {
+      "path": "cc",
+      "block_n": 32,
+      "block_k": 64,
+      "split_k": 2,
+      "num_warps": 4,
+      "uj_at_tune": 4219.5,
+      "us_at_tune": 77.25,
+      "m": 4
+    },
+    "gate_up": {
+      "path": "cc",
+      "block_n": 16,
+      "block_k": 128,
+      "split_k": 1,
+      "num_warps": 2,
+      "uj_at_tune": 17464.1,
+      "us_at_tune": 235.07,
+      "m": 4
+    },
+    "down": {
+      "path": "cc",
+      "block_n": 16,
+      "block_k": 128,
+      "split_k": 8,
+      "num_warps": 2,
+      "uj_at_tune": 10068.0,
+      "us_at_tune": 166.34,
+      "m": 4
+    }
+  },
+  "_settings": {
+    "clock_mhz": 660,
+    "seconds": 2.0,
+    "start_temp_c": 50.0
+  }
+}
