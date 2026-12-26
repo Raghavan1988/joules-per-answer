@@ -2,13 +2,13 @@
 
 This project studies how to reduce GPU energy used for LLM inference while keeping answer quality and response time within fixed limits.
 
-My main focus is a custom Triton kernel for the decode stage of inference. I want to measure the additional energy saving from this kernel after tuning the settings already available in vLLM. The project includes a measurement harness, a separate judge, and a tuner to make this comparison reproducible.
+My main focus is a custom Triton kernel for the decode stage of inference. I set out to measure the additional energy saving from this kernel after tuning the settings already available in vLLM. The project includes a measurement harness, a separate judge, and a tuner to make this comparison reproducible.
 
-**Current status (23 December 2026):**
+**Current status (25 December 2026):**
 
 - Tuning existing vLLM settings (configuration B) lowers energy from 90.2 to 56.1 J/correct on the primary workload, a saving of **37.8%** over three passing repeats.
-- The first custom Triton kernel is numerically correct and about 10% faster than vLLM's Marlin kernel at 660 MHz, but it uses about 4 to 6% **more** energy per call. It has not been integrated into vLLM.
-- One further, energy-first kernel iteration is in progress, with its stopping rule fixed in advance. **No energy saving from a custom kernel has been demonstrated yet.**
+- The custom Triton kernel gave a **null result**. After tuning for energy it is about 8% faster than vLLM's Marlin kernel at 660 MHz, but uses 4.5% **more** energy per decoder layer. It met the stopping rule fixed in advance, so kernel work has stopped and the kernel was not integrated into vLLM.
+- Configuration C was therefore not run. **No energy saving from a custom kernel has been demonstrated.**
 
 ## Research question
 
@@ -44,7 +44,7 @@ Kernel saving   = 1 - E_C / E_B
 Combined saving = 1 - E_C / E_A
 ```
 
-**The additional kernel saving is the main result.** Settings remain unchanged between B and C. Any further tuning after adding the kernel will be reported separately.
+**The additional kernel saving was planned as the main result.** It has no measured value because configuration C was not run. Settings remain unchanged between B and C. Any further tuning after adding the kernel will be reported separately.
 
 The settings under study include GPU clocks, maximum scheduled sequences, FP8 weights and KV cache, and speculative decoding. These are existing controls. They provide the comparison point for the kernel contribution.
 
@@ -96,7 +96,19 @@ The first microbenchmark compared this kernel with vLLM's Marlin kernel, summed 
 
 Source: run `kernelbench-20261220-140307` in [results/kernel_bench.jsonl](results/kernel_bench.jsonl). The speed is bought with extra power, so the predicted energy saving was rejected at the low clocks that matter here.
 
-Complete evaluation of a kernel includes:
+One further iteration tuned the kernel for measured energy and added a CUDA-core variant that avoids padding small batches. The stopping rule was fixed before any new result: stop if no layer shape uses at least 3% less energy per call than Marlin. At 660 MHz, averaged over batch sizes 1, 4, 8 and 10:
+
+| Linear layer | Tensor-core energy vs Marlin | Tensor-core time vs Marlin | CUDA-core energy vs Marlin |
+|---|---:|---:|---:|
+| `qkv` | +2.8% | -7.2% | +225% |
+| `o` | -2.5% | -16.9% | +116% |
+| `gate_up` | +7.2% | -4.4% | +216% |
+| `down` | +3.9% | -8.3% | +230% |
+| **Sum over one layer** | **+4.5%** | **-7.7%** | **+209%** |
+
+Source: run `kernelbench-20261225-223359` in the same file. No shape reached the 3% threshold, so kernel work stopped. The kernel moves the same weights in less time, but its extra power costs more energy than the shorter time saves.
+
+The planned evaluation of a kernel is listed below. Only the first two steps were carried out, because the kernel stopped at the microbenchmark:
 
 - Numerical correctness against the existing operation.
 - Kernel latency and energy on representative inputs.
