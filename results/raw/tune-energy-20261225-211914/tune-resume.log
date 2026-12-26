@@ -1,0 +1,22 @@
+[tune-energy] qkv tc: kept from tuned_energy.partial.json
+[tune-energy] qkv cc: kept from tuned_energy.partial.json
+[tune-energy] o tc: kept from tuned_energy.partial.json
+[tune-energy] o cc: kept from tuned_energy.partial.json
+[tune-energy] gate_up tc: kept from tuned_energy.partial.json
+  22:15:58 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 2}
+  22:16:01 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 1, 'num_warps': 4}
+  22:16:04 gate_up cc {'path': 'cc', 'block_n': 16, 'block_k': 32, 'split_k': 2, 'num_warps': 2}
+[gpu] cooling: 51°C -> target ≤50°C
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/raghavan/joules-per-answer/kernel/bench_w8a16.py", line 367, in <module>
+    main()
+  File "/home/raghavan/joules-per-answer/kernel/bench_w8a16.py", line 363, in main
+    {"tune": cmd_tune, "bench": cmd_bench, "tune-energy": cmd_tune_energy}[a.cmd](a)
+  File "/home/raghavan/joules-per-answer/kernel/bench_w8a16.py", line 245, in cmd_tune_energy
+    check_machine_state(nvml, "during")
+  File "/home/raghavan/joules-per-answer/harness/gpu.py", line 212, in check_machine_state
+    raise MachineStateError(f"machine not in measurement state {when} the run: " + "; ".join(problems))
+harness.gpu.MachineStateError: machine not in measurement state during the run: AC adapter not online (False): plug the laptop in; GPU power limit is 50.0 W, expected 115.0 W (on battery or a different laptop power mode?)
+rc=1
