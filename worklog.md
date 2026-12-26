@@ -541,3 +541,19 @@ Next: profile bf16 @ 900 MHz and FP8 @ 900 MHz to see which kernels slow down at
   and are reduced over K once). The correctness check now covers both paths: **49/49 PASS**, never worse than Marlin
   + 1e-3. `bench_w8a16 tune-energy` picks tiles by measured energy per call (2 s loop each, 660 MHz, tc at M = 8,
   cc at M = 4, discovery shapes only). `bench --energy-tuned` then compares Marlin, triton-tc and triton-cc interleaved.
+- **Energy tuning invalid (16:22–16:58):** the laptop went on battery at 16:31:45 (upower), and the driver cut the GPU limit to
+  50 W. `tune-energy` checked the machine state only at the start, so it did not notice. Its "frugal" picks (~42 W)
+  are a power-cap artifact. `kernel/tuned_energy.json` discarded (never committed). The follow-up bench refused to start
+  (machine-state check). Earlier runs are unaffected: `kernelbench-20261220-140307` and the H1 baselines passed their
+  after-run state checks. Fix: both benchmark modes re-check AC and the power limit before and after every measurement.
+  Waiting for AC to redo the tuning and the bench.
+- **Energy tuning re-run crashed (2026-12-20, ended 18:37:29).** On AC, 660 MHz. Done before the crash: qkv tc/cc, o tc/cc and
+  gate_up tc. It crashed during gate_up cc, at a candidate that wasn't logged. `CUDA error: unspecified launch failure`.
+  Kernel log: Xid 31 MMU fault (ENGINE GR0_PBDMA0, FAULT_PDE, virtual read), then Xid 154 "GPU recovery action:
+  Node Reboot Required". `nvidia-smi -q` shows Recovery Action = Reboot. The cause is not established. The same cc
+  candidate grid on gate_up finished without error in the earlier (battery) run. The kernel's loads and stores are all
+  masked by M/N/K, so a deterministic out-of-bounds access is not obvious, but it is not ruled out either.
+  Partial picks are not saved, so nothing from this run is used. The tuning took far longer than estimated
+  (273 cool-down waits). Changes: log each candidate with a timestamp, and save picks after each shape
+  (`kernel/tuned_energy.partial.json`). Before the next tune: reboot, then run compute-sanitizer memcheck on the full
+  cc grid for gate_up. No GPU work until the reboot.
