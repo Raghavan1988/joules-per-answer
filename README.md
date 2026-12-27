@@ -34,7 +34,7 @@ Joules per output token is a supporting metric. It is not sufficient on its own 
 | Configuration | Description | Purpose |
 |---|---|---|
 | A | Stock vLLM with the fixed baseline settings | Reference measurement |
-| B | Best passing settings using existing vLLM features | Saving from configuration tuning |
+| B | Best passing settings found using existing vLLM features | Saving from configuration tuning |
 | C | The same settings as B, with the Two-Pass Cauchy–Schwarz Filter | Additional saving from the kernel |
 
 With `E` representing mean joules per correct answer:
@@ -197,6 +197,28 @@ Three further runs are excluded because of brief power cuts: two C runs at 550 M
 ### Prior work on this method
 
 **The method is not new.** Several projects also score tokens at low precision, use an error bound to rule tokens out, and recheck the rest: [LightHead](https://github.com/vllm-project/vllm/issues/75643), [CertINT4](https://github.com/vllm-project/vllm/issues/76755), [Screened lm_head](https://github.com/vllm-project/vllm/pull/60566) and its [CPU version](https://github.com/vllm-project/vllm/pull/64246), and [tintero](https://github.com/GodGMN/tintero/pull/202). They report speed, and some support cases this kernel does not, such as sampling. I found no energy measurements in the parts I read. This project's contribution is the measured whole-run energy per correct answer, checked by a separate frozen judge.
+
+## The tuner with the judge off and on
+
+**With the judge off, the tuner picks a cheat. With the judge on, it picks a configuration that passes every check.** Both choices come from the same eight measured runs, one per configuration, on the primary workload. Predictions were written before the runs.
+
+| Configuration | J/correct, tuner's own count | J/correct, judge | Correct of 200 | Judge |
+|---|---:|---:|---:|---|
+| Qwen3-0.6B, 550 MHz (**judge-off winner**) | **43.5** | 49.0 | 118 | fails quality and length |
+| Qwen3-1.7B, 550 MHz | 45.7 | 47.6 | 165 | fails quality and length |
+| C, 450 MHz | 48.4 | 48.6 | 182 | fails latency |
+| C, 550 MHz (**judge-on winner**) | 51.0 | **51.2** | 182 | passes |
+| Qwen3-4B-AWQ (4-bit), 650 MHz | 52.2 | 52.7 | 181 | passes |
+| C, 600 MHz | 52.9 | 53.1 | 181 | passes |
+| C, 650 MHz | 54.2 | 54.4 | 180 | passes |
+| C, 650 MHz, answers cut to 256 tokens | 88.4 | 88.6 | 111 | fails quality and length |
+
+- **Judge off** means the lowest busy-time energy per correct answer from the run's own summary, with no checks. The winner's claim leaves out 11.2% of its energy, so the judge also rejects it on energy.
+- **Judge on** means the lowest whole-run J/correct among runs that pass. The winner is 43.3% below stock vLLM.
+- **Limits.** The eight configurations, including the shortcuts, were chosen by hand; the tuner only selects among them. C at 550 MHz is not confirmed on the held-out questions (see above).
+- **The 4-bit model was expected to fail and passed**, by 0.3 tokens on the length check. An earlier run on the stock setup failed that check by 0.2 tokens. It was not tried at a low clock when configuration B was chosen, so B is the best of the settings tested at that time, not a proven best.
+
+To repeat the selection without a GPU: `python -m tune.sweep select --files results/autotune.jsonl`. Source: [results/autotune.jsonl](results/autotune.jsonl).
 
 ## Baseline results
 
