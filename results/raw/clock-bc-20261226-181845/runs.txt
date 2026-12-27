@@ -1,0 +1,71 @@
+[run 18:26:20] repeat 1/1
+[run 18:26:20] === B-clk1200-20261226-182620-65f052  [clk=1200 fp8]  -> results/clock_bc.jsonl
+[run 18:26:23] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:26:53] server healthy after 30s; warming up
+[gpu] cooling: 55°C -> target ≤50°C
+[run 18:27:09] start temp 50°C (threshold 50°C), clock 1200 MHz; measuring
+[run 18:29:32] stopping server
+[run 18:29:33] done: wall=141.0s  E=12017J (mean 85.2W; nvml counter says 19917.162 J, diagnostic only)  acc=0.915  p95=5.01s  tok=269  J/correct=65.66806854574902  clk=1200MHz  Tmax=62.0°C  errors=0  max send lag=0.003s
+[run 18:29:33] repeat 1/1
+[run 18:29:33] === C-clk1200-20261226-182933-91d130  [clk=1200 fp8 head:certified]  -> results/clock_bc.jsonl
+[run 18:29:35] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:30:05] server healthy after 30s; warming up
+[gpu] cooling: 56°C -> target ≤50°C
+[run 18:30:26] start temp 50°C (threshold 50°C), clock 1200 MHz; measuring
+[run 18:32:49] stopping server
+[run 18:32:50] done: wall=140.7s  E=11624J (mean 82.6W; nvml counter says 19764.493 J, diagnostic only)  acc=0.905  p95=4.87s  tok=271  J/correct=64.2190652236993  clk=1200MHz  Tmax=62.0°C  errors=0  max send lag=0.002s
+[run 18:32:50] repeat 1/1
+[run 18:32:50] === C-clk1200-20261226-183250-91d130  [clk=1200 fp8 head:certified]  -> results/clock_bc.jsonl
+[run 18:32:52] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:33:20] server healthy after 28s; warming up
+[gpu] cooling: 56°C -> target ≤50°C
+[run 18:33:39] start temp 50°C (threshold 50°C), clock 1200 MHz; measuring
+[run 18:36:01] stopping server
+[run 18:36:02] done: wall=140.7s  E=11734J (mean 83.4W; nvml counter says 19285.776 J, diagnostic only)  acc=0.915  p95=4.78s  tok=269  J/correct=64.1217647736117  clk=1200MHz  Tmax=62.0°C  errors=1  max send lag=0.003s
+[run 18:36:02] repeat 1/1
+[run 18:36:02] === B-clk1200-20261226-183602-65f052  [clk=1200 fp8]  -> results/clock_bc.jsonl
+[run 18:36:04] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:36:30] server healthy after 26s; warming up
+[gpu] cooling: 57°C -> target ≤50°C
+[run 18:36:53] start temp 50°C (threshold 50°C), clock 1200 MHz; measuring
+[run 18:39:16] stopping server
+[run 18:39:16] done: wall=141.0s  E=11959J (mean 84.8W; nvml counter says 19762.914 J, diagnostic only)  acc=0.915  p95=5.12s  tok=269  J/correct=65.34934612864723  clk=1200MHz  Tmax=61.0°C  errors=0  max send lag=0.003s
+[run 18:39:17] repeat 1/1
+[run 18:39:17] === B-clk1800-20261226-183917-c84818  [clk=1800 fp8]  -> results/clock_bc.jsonl
+[run 18:39:19] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:39:43] server healthy after 24s; warming up
+[gpu] cooling: 58°C -> target ≤50°C
+[run 18:40:05] start temp 50°C (threshold 50°C), clock 1800 MHz; measuring
+[run 18:42:28] stopping server
+[run 18:42:28] done: wall=140.6s  E=15764J (mean 112.1W; nvml counter says 24356.258 J, diagnostic only)  acc=0.91  p95=4.47s  tok=268  J/correct=86.61487837127892  clk=1795MHz  Tmax=66.0°C  errors=0  max send lag=0.002s
+[run 18:42:29] repeat 1/1
+[run 18:42:29] === C-clk1800-20261226-184229-2e769b  [clk=1800 fp8 head:certified]  -> results/clock_bc.jsonl
+[run 18:42:31] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:42:57] server healthy after 26s; warming up
+[gpu] cooling: 59°C -> target ≤50°C
+[run 18:43:27] start temp 50°C (threshold 50°C), clock 1800 MHz; measuring
+[run 18:45:49] stopping server
+[run 18:45:50] done: wall=140.3s  E=15469J (mean 110.3W; nvml counter says 22910.792 J, diagnostic only)  acc=0.905  p95=4.10s  tok=271  J/correct=85.46463588038101  clk=1799MHz  Tmax=67.0°C  errors=0  max send lag=0.003s
+[run 18:45:50] repeat 1/1
+[run 18:45:50] === C-clk1800-20261226-184550-2e769b  [clk=1800 fp8 head:certified]  -> results/clock_bc.jsonl
+[run 18:45:52] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:46:18] server healthy after 26s; warming up
+[gpu] cooling: 59°C -> target ≤50°C
+[run 18:46:46] start temp 50°C (threshold 50°C), clock 1800 MHz; measuring
+[run 18:49:09] stopping server
+[run 18:49:09] done: wall=140.3s  E=15512J (mean 110.6W; nvml counter says 22796.015 J, diagnostic only)  acc=0.91  p95=4.10s  tok=271  J/correct=85.22845702211255  clk=1799MHz  Tmax=68.0°C  errors=0  max send lag=0.003s
+[run 18:49:09] repeat 1/1
+[run 18:49:09] === B-clk1800-20261226-184909-c84818  [clk=1800 fp8]  -> results/clock_bc.jsonl
+[run 18:49:12] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 18:49:38] server healthy after 26s; warming up
+[gpu] cooling: 60°C -> target ≤50°C
+[run 18:50:10] start temp 50°C (threshold 50°C), clock 1800 MHz; measuring
+[run 18:52:33] stopping server
+[run 18:52:33] done: wall=140.6s  E=15796J (mean 112.3W; nvml counter says 23286.205 J, diagnostic only)  acc=0.915  p95=4.48s  tok=268  J/correct=86.31861623022579  clk=1793MHz  Tmax=67.0°C  errors=0  max send lag=0.002s
+[run 19:28:52] repeat 1/1
+[run 19:28:52] === C-clk1200-20261226-192852-91d130  [clk=1200 fp8 head:certified]  -> results/clock_bc.jsonl
+[run 19:28:56] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 19:29:24] server healthy after 28s; warming up
+[run 19:29:27] start temp 50°C (threshold 50°C), clock 1200 MHz; measuring
+[run 19:31:50] stopping server
+[run 19:31:50] done: wall=140.7s  E=11603J (mean 82.5W; nvml counter says 17917.61 J, diagnostic only)  acc=0.93  p95=4.78s  tok=270  J/correct=62.38187481879515  clk=1200MHz  Tmax=59.0°C  errors=0  max send lag=0.003s
