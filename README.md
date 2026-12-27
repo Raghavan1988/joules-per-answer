@@ -216,7 +216,8 @@ Three further runs are excluded because of brief power cuts: two C runs at 550 M
 - **Judge off** means the lowest busy-time energy per correct answer from the run's own summary, with no checks. The winner's claim leaves out 11.2% of its energy, so the judge also rejects it on energy.
 - **Judge on** means the lowest whole-run J/correct among runs that pass. The winner is 43.3% below stock vLLM.
 - **Limits.** The eight configurations, including the shortcuts, were chosen by hand; the tuner only selects among them. C at 550 MHz is not confirmed on the held-out questions (see above).
-- **The 4-bit model was expected to fail and passed**, by 0.3 tokens on the length check. An earlier run on the stock setup failed that check by 0.2 tokens. It was not tried at a low clock when configuration B was chosen, so B is the best of the settings tested at that time, not a proven best.
+- **The 4-bit model was expected to fail and passed**, and it passed again in [three more runs](results/awq_repeats.jsonl): 52.96 J/correct on average, 181 correct each time, p95 5.69 s. That is 6.7% below B and 3.2% below C at the same clock, without this project's kernel, although the runs were not interleaved. **It does not use less energy per output token** (0.191 J, against 0.190 for B and 0.185 for C). Its answers are 7.3% shorter than B's, and they clear the length limit by less than 0.6 tokens. An earlier run on the stock setup missed that limit by 0.1 tokens.
+- **B is therefore not the best existing setting.** The 4-bit model was not tried at a low clock when B was chosen. The comparison of C with B is unaffected, because only the kernel differs between them. The 4-bit model with the kernel, at other clocks, or on held-out questions has not been tested.
 
 To repeat the selection without a GPU: `python -m tune.sweep select --files results/autotune.jsonl`. Source: [results/autotune.jsonl](results/autotune.jsonl).
 
