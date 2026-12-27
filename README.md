@@ -140,7 +140,7 @@ In every series, each C run used less energy than each B run. The kernel was mad
 
 ### Time per step
 
-**With the filter, each decode step takes about 1.2 to 1.3 ms less at the same batch size.** Two independent measurements agree. Both use the 650 MHz setting, where the driver applies 660 MHz.
+**With the filter, each decode step takes 1.2 ms less at the same batch size.** The head's own benchmark and direct timing of the whole step agree. Both use the 650 MHz setting, where the driver applies 660 MHz.
 
 The output head alone, benchmarked directly on recorded hidden states:
 
@@ -151,20 +151,20 @@ The output head alone, benchmarked directly on recorded hidden states:
 | 8 | 1,992 us | 778 us | 1.21 ms | -63% |
 | 10 | 2,008 us | 791 us | 1.22 ms | -63% |
 
-A full step inside vLLM, estimated from the request timings of the final-kernel series, three runs each:
+The full step, timed directly inside the vLLM process with the batch held at 8. `--max-num-seqs 8` caps the batch, and 80 questions sent at once keep a queue behind it, so the batch cannot shrink when C is faster:
 
-| Full step | B | C | Change |
-|---|---:|---:|---:|
-| 4 requests running | 17.17 ms | 15.88 ms | -1.29 ms (-7.5%) |
-| 8 requests running | 19.11 ms | 17.88 ms | -1.23 ms (-6.4%) |
-| Average over the run | 18.91 ms | 17.38 ms | -1.53 ms (-8.1%) |
-| Energy per step | 1.37 J | 1.23 J | -10.5% |
+| Run | B, median step | C, median step |
+|---|---:|---:|
+| 1 | 17.448 ms | 16.237 ms |
+| 2 | 17.455 ms | 16.258 ms |
+| 3 | 17.456 ms | 16.243 ms |
+| **Mean** | **17.453 ms** | **16.246 ms (-1.21 ms, -6.9%)** |
 
-**Why 10.5% per step becomes 2.9% per run.** Faster answers overlap less, so the average batch falls from 7.4 to 6.8 requests and C needs about 8.5% more steps. The smaller batch is also why the average step improves by more than 1.3 ms.
+A GPU timestamp marks the end of every step, and a step lasts from one mark to the next. Only decode steps with exactly 8 requests that follow another such step are counted, about 7,500 for each configuration. The gap is 1.22 ms at the 5th percentile and 1.18 ms at the 95th. The runs were interleaved, B C C B B C, and the prediction and pass rule were written first. This covers one batch size, one clock and one model, and it measures time only.
 
-**How the full-step figures are estimated.** Each request's time per output token is fitted against the average number of requests running during it, separately for every run. The step count assumes each request produces its tokens evenly. Both include some prompt processing, so these are estimates, while the head benchmark is a direct measurement. For C, the estimated step count is about 3% below the count the plugin recorded, which includes warm-up.
+**Why the saving per run is smaller.** On the primary workload the batch is free to change. Faster answers overlap less, so the average batch falls from 7.4 to 6.8 requests and C needs about 8.5% more steps. Estimated energy per step falls by 10.5% (1.37 to 1.23 J), but energy per run falls by only 2.9%. The step counts behind these estimates come from request timings and assume each request produces its tokens evenly. For C, the estimated count is about 3% below the count the plugin recorded, which includes warm-up.
 
-Sources: run `headbench-20261226-172143` in [results/head_bench.jsonl](results/head_bench.jsonl), and [results/c_repeats_floorfix.jsonl](results/c_repeats_floorfix.jsonl).
+Sources: run `headbench-20261226-172143` in [results/head_bench.jsonl](results/head_bench.jsonl), [results/step_time.jsonl](results/step_time.jsonl) and [results/c_repeats_floorfix.jsonl](results/c_repeats_floorfix.jsonl). To repeat the step timing: `python -m kernel.step_time run`.
 
 ### Using the saved time for a lower clock
 
