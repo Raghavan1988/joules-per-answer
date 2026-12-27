@@ -149,7 +149,17 @@ This is a separate configuration, because the kernel and the clock change togeth
 | C, 600 MHz | 3 | 9,592 J (-5.0%) | 52.51 (-5.4%) | 8.59 s | 3 of 3 pass |
 | C, 550 MHz | 3 | 9,368 J (-7.3%) | 51.20 (-7.8%) | 8.89 s | 3 of 3 pass |
 
-Changes are relative to B at 650 MHz. These settings have not been tested on the held-out questions. At 550 MHz the slowest run was only 0.09 s inside the latency limit.
+Changes are relative to B at 650 MHz. At 550 MHz the slowest run was only 0.09 s inside the latency limit.
+
+**Not confirmed on the held-out questions.** That series was stopped early because of a loose charger cable. The clean runs used less energy and met the latency limit, but most C runs missed the quality limit of 186 correct answers by one or two:
+
+| Configuration, held-out questions | Clean runs | Energy | Correct answers | Judge |
+|---|---:|---:|---:|---:|
+| B, 650 MHz | 2 | 10,319 J | 186 and 186 | 2 of 2 pass |
+| C, 600 MHz | 2 | 9,793 J (-5.1%) | 185 and 184 | 0 of 2 pass |
+| C, 550 MHz | 2 | 9,609 J (-6.9%) | 185 and 186 | 1 of 2 pass |
+
+Two further C runs at 550 MHz are excluded because the charger disconnected during them. They had 184 and 186 correct. Sources: [first attempt](results/low_clock_heldout.jsonl) and [restarted series](results/low_clock_heldout_r2.jsonl).
 
 ### Where else it was tested
 
