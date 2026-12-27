@@ -155,16 +155,16 @@ Changes are relative to B at 650 MHz. At 550 MHz the slowest run was only 0.09 s
 
 | Configuration, held-out questions | Clean runs | Energy | Correct answers | Judge |
 |---|---:|---:|---:|---:|
-| B, 650 MHz | 2 | 10,319 J | 186 and 186 | 2 of 2 pass |
-| C, 600 MHz | 2 | 9,793 J (-5.1%) | 185 and 184 | 0 of 2 pass |
-| C, 550 MHz | 2 | 9,609 J (-6.9%) | 185 and 186 | 1 of 2 pass |
+| B, 650 MHz | 1 | 10,342 J | 186 | 1 of 1 passes |
+| C, 600 MHz | 2 | 9,793 J (-5.3%) | 185 and 184 | 0 of 2 pass |
+| C, 550 MHz | 2 | 9,609 J (-7.1%) | 185 and 186 | 1 of 2 pass |
 
-Two further C runs at 550 MHz are excluded because the charger disconnected during them. They had 184 and 186 correct. Sources: [first attempt](results/low_clock_heldout.jsonl) and [restarted series](results/low_clock_heldout_r2.jsonl).
+Three further runs are excluded because of brief power cuts: two C runs at 550 MHz, with 184 and 186 correct, and one B run, with 186 correct. Sources: [first attempt](results/low_clock_heldout.jsonl) and [restarted series](results/low_clock_heldout_r2.jsonl).
 
 ### Where else it was tested
 
 - **Higher clocks.** With two runs each, energy fell by 3.1% at 1200 MHz and 1.8% at 1800 MHz. There is no evidence that the saving grows with clock speed. One C run had a failed request, so it was excluded and replaced. Source: [results/clock_bc.jsonl](results/clock_bc.jsonl).
-- **Qwen3-1.7B, a side experiment.** The output head is a larger share of this smaller model, and the saving is larger: energy fell by 6.9% and p95 latency by 9.5% over three runs each. The frozen judge covers only Qwen3-4B, so the same limits were applied by hand. Source: [results/side_qwen3-1.7b.jsonl](results/side_qwen3-1.7b.jsonl).
+- **Qwen3-1.7B, a side experiment.** The output head is a larger share of this smaller model, and the saving is larger: energy fell by 6.6% and p95 latency by 10.3%, from three B runs and two C runs. A third C run is excluded because of a brief power cut; with it the energy saving would be 6.9%. The frozen judge covers only Qwen3-4B, so the same limits were applied by hand. Source: [results/side_qwen3-1.7b.jsonl](results/side_qwen3-1.7b.jsonl).
 
 ### Prior work on this method
 
