@@ -1,0 +1,24 @@
+[run 13:14:04] repeat 1/1
+[run 13:14:04] === AWQ-650-20261227-131404-9a2ccd  [clk=650 Qwen3-4B-AWQ]  -> results/awq_repeats.jsonl
+[run 13:14:06] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B-AWQ --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model
+[run 13:14:38] server healthy after 32s; warming up
+[gpu] cooling: 52°C -> target ≤50°C
+[run 13:14:44] start temp 50°C (threshold 50°C), clock 660 MHz; measuring
+[run 13:17:08] stopping server
+[run 13:17:08] done: wall=141.3s  E=9612J (mean 68.0W; nvml counter says 17210.652 J, diagnostic only)  acc=0.905  p95=5.69s  tok=251  J/correct=53.103187623953644  clk=660MHz  Tmax=58.0°C  errors=0  max send lag=0.003s
+[run 13:17:23] repeat 1/1
+[run 13:17:23] === AWQ-650-20261227-131723-9a2ccd  [clk=650 Qwen3-4B-AWQ]  -> results/awq_repeats.jsonl
+[run 13:17:25] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B-AWQ --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model
+[run 13:17:57] server healthy after 32s; warming up
+[gpu] cooling: 52°C -> target ≤50°C
+[run 13:18:01] start temp 50°C (threshold 50°C), clock 660 MHz; measuring
+[run 13:20:25] stopping server
+[run 13:20:25] done: wall=141.3s  E=9633J (mean 68.2W; nvml counter says 17314.424 J, diagnostic only)  acc=0.905  p95=5.69s  tok=250  J/correct=53.22354431803493  clk=660MHz  Tmax=58.0°C  errors=0  max send lag=0.002s
+[run 13:20:39] repeat 1/1
+[run 13:20:39] === AWQ-650-20261227-132039-9a2ccd  [clk=650 Qwen3-4B-AWQ]  -> results/awq_repeats.jsonl
+[run 13:20:44] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B-AWQ --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model
+[run 13:21:16] server healthy after 32s; warming up
+[gpu] cooling: 51°C -> target ≤50°C
+[run 13:21:20] start temp 50°C (threshold 50°C), clock 660 MHz; measuring
+[run 13:23:43] stopping server
+[run 13:23:44] done: wall=141.3s  E=9510J (mean 67.3W; nvml counter says 17926.956 J, diagnostic only)  acc=0.905  p95=5.70s  tok=250  J/correct=52.54212541828135  clk=660MHz  Tmax=58.0°C  errors=0  max send lag=0.003s
