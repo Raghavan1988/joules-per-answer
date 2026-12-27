@@ -2,13 +2,14 @@
 
 This project studies how to reduce GPU energy used for LLM inference while keeping answer quality and response time within fixed limits.
 
-My main focus is a custom Triton kernel for the decode stage of inference. I set out to measure the additional energy saving from this kernel after tuning the settings already available in vLLM. The project includes a measurement harness, a separate judge, and a tuner to make this comparison reproducible.
+My main focus is a custom Triton kernel for the decode stage of inference, and the energy it saves on top of the settings already available in vLLM. The project includes a measurement harness, a separate judge, and a tuner to make this comparison reproducible.
 
-**Current status (25 December 2026):**
+**Current status (27 December 2026), Qwen3-4B on an RTX 4090 Laptop GPU:**
 
-- Tuning existing vLLM settings (configuration B) lowers energy from 90.2 to 56.1 J/correct on the primary workload, a saving of **37.8%** over three passing repeats.
-- The custom Triton kernel gave a **null result**. After tuning for energy it is about 8% faster than vLLM's Marlin kernel at 660 MHz, but uses 4.5% **more** energy per decoder layer. It met the stopping rule fixed in advance, so kernel work has stopped and the kernel was not integrated into vLLM.
-- Configuration C was therefore not run. **No energy saving from a custom kernel has been demonstrated.**
+- **Settings (A to B).** Tuning existing vLLM settings lowers energy from 90.2 to 56.1 J/correct, a saving of **37.8%** over three passing repeats.
+- **First kernel: null result.** An FP8 multiplication kernel was about 8% faster than vLLM's Marlin kernel at 660 MHz but used 4.5% **more** energy per decoder layer. It met the stopping rule fixed in advance and was not integrated.
+- **Second kernel (B to C): a small, repeated saving.** The **Two-Pass Cauchy–Schwarz Filter** replaces the output head. With all other settings unchanged, it lowers whole-run energy by **2.9% to 3.2%** in three separate series, with 7% to 11% lower p95 latency. All 18 of those runs pass the judge.
+- **Held-out questions: smaller saving, and the pass rule was not met.** Energy falls by **1.9%**, but only 4 of 6 runs pass. One B run and one C run each miss the quality limit by one answer.
 
 ## Research question
 
@@ -34,7 +35,7 @@ Joules per output token is a supporting metric. It is not sufficient on its own 
 |---|---|---|
 | A | Stock vLLM with the fixed baseline settings | Reference measurement |
 | B | Best passing settings using existing vLLM features | Saving from configuration tuning |
-| C | The same settings as B, with the custom Triton kernel | Additional saving from the kernel |
+| C | The same settings as B, with the Two-Pass Cauchy–Schwarz Filter | Additional saving from the kernel |
 
 With `E` representing mean joules per correct answer:
 
@@ -44,7 +45,7 @@ Kernel saving   = 1 - E_C / E_B
 Combined saving = 1 - E_C / E_A
 ```
 
-**The additional kernel saving was planned as the main result.** It has no measured value because configuration C was not run. Settings remain unchanged between B and C. Any further tuning after adding the kernel will be reported separately.
+**The additional kernel saving is the main result.** Settings remain unchanged between B and C. Runs that also lower the clock after adding the kernel are reported separately.
 
 The settings under study include GPU clocks, maximum scheduled sequences, FP8 weights and KV cache, and speculative decoding. These are existing controls. They provide the comparison point for the kernel contribution.
 
@@ -80,9 +81,9 @@ The energy accounting tolerance is not a claim about sensor accuracy. Honest con
 
 The judge and experiment identity are frozen before tuning. The tuner may call the judge as a separate process, but it may not edit it. This protects against invalid workload changes and misleading summaries. It does not protect against deliberate fabrication of raw files by a compromised measurement system.
 
-## Kernel work
+## First kernel: FP8 multiplication (null result)
 
-Profiling configuration B showed that the per-layer FP8 weight multiplications take about two thirds of GPU kernel time and reach only 53% of the measured memory read bandwidth at 660 MHz. The kernel target is therefore a Triton multiplication with FP8 weights and bf16 activations, shaped for small decode batches. [kernel/PROPOSAL.md](kernel/PROPOSAL.md) gives the evidence and predictions, and [kernel/HELDOUT.md](kernel/HELDOUT.md) declares the held-out sets. Both were written before any kernel result.
+Profiling configuration B showed that the per-layer FP8 weight multiplications take about two thirds of GPU kernel time and reach only 53% of the measured memory read bandwidth at 660 MHz. The first kernel target was therefore a Triton multiplication with FP8 weights and bf16 activations, shaped for small decode batches. [kernel/PROPOSAL.md](kernel/PROPOSAL.md) gives the evidence and predictions, and [kernel/HELDOUT.md](kernel/HELDOUT.md) declares the held-out sets. Both were written before any kernel result.
 
 The first microbenchmark compared this kernel with vLLM's Marlin kernel, summed over the four linear layers of one decoder layer at batch sizes 1, 4 and 8:
 
@@ -106,18 +107,58 @@ One further iteration tuned the kernel for measured energy and added a CUDA-core
 | `down` | +3.9% | -8.3% | +230% |
 | **Sum over one layer** | **+4.5%** | **-7.7%** | **+209%** |
 
-Source: run `kernelbench-20261225-223359` in the same file. No shape reached the 3% threshold, so kernel work stopped. The kernel moves the same weights in less time, but its extra power costs more energy than the shorter time saves.
+Source: run `kernelbench-20261225-223359` in the same file. No shape reached the 3% threshold, so work on this kernel stopped. It moves the same weights in less time, but its extra power costs more energy than the shorter time saves.
 
-The planned evaluation of a kernel is listed below. Only the first two steps were carried out, because the kernel stopped at the microbenchmark:
+## Second kernel: Two-Pass Cauchy–Schwarz Filter
 
-- Numerical correctness against the existing operation.
-- Kernel latency and energy on representative inputs.
-- Integration into the active vLLM execution path.
-- Whole-run energy, answer quality, and latency with the kernel enabled.
-- Comparisons with individual changes removed to identify the source of the saving.
-- Held-out questions and input shapes, with evaluation rules fixed before seeing the results.
+At every step, greedy decoding multiplies the model's hidden state by one row of weights for each of 151,936 tokens, only to keep the highest score. In Qwen3-4B this output head stays in BF16 even when the layers are FP8, so it is about 18% of the weights read per step.
 
-Failed attempts and null results will be retained in the worklog.
+The filter finds the same highest score while reading less:
+
+1. **First pass, 4-bit.** Score every token with a 4-bit copy of the weights.
+2. **Filter.** The Cauchy–Schwarz inequality limits how far each 4-bit score can be from the true one. A token is dropped only if it cannot win, even allowing for rounding.
+3. **Second pass, 16-bit.** Recompute the remaining tokens with the original weights and pick the highest.
+
+The result is designed to equal the full BF16 head's choice for the same input. Checks found 0 mismatches on 53,803 recorded hidden states and on 87,657 tokens generated inside vLLM. A later check inside vLLM found 1 difference in 53,854 tokens: the 16-bit head had rounded a near-tie the wrong way, and exact arithmetic agrees with the filter ([replay](results/raw/headcheck-20261227-rename/replay.json)). Whole answers can still differ between runs, because batching changes the rounding elsewhere in the model.
+
+It supports greedy decoding on one GPU with vLLM 0.35.0. Any other request uses vLLM's own head. The code is [kernel/head.py](kernel/head.py) and [kernel/vllm_plugin/](kernel/vllm_plugin/); `--head two-pass-cauchy-schwarz` turns it on in the harness.
+
+> **Earlier name.** Until 27 December 2026 this kernel was called the "certified head". Recorded runs keep that name in their run ids and settings, because results are never edited.
+
+### Energy, latency and quality at the same settings
+
+B and C runs were interleaved, three of each per series, at 650 MHz:
+
+| Series | Energy B | Energy C | Energy change | J/correct change | p95 latency change | Mean correct, B and C | Judge |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [First](results/c_repeats.jsonl) | 10,048 J | 9,725 J | **-3.2%** | -4.3% | -7.4% | 181.7 and 183.7 | 6 of 6 pass |
+| [Hardened kernel](results/c_repeats_hardened.jsonl) | 10,250 J | 9,948 J | **-2.9%** | -2.2% | -8.4% | 182.7 and 181.3 | 6 of 6 pass |
+| [Final kernel](results/c_repeats_floorfix.jsonl) | 10,270 J | 9,970 J | **-2.9%** | -3.6% | -10.9% | 181.0 and 182.3 | 6 of 6 pass |
+| [Held-out questions, final kernel](results/c_heldout_r1.5.jsonl) | 10,409 J | 10,214 J | **-1.9%** | -2.0% | -6.7% | 185.7 and 186.0 | 4 of 6 pass |
+
+In every series, each C run used less energy than each B run. The kernel was made more robust between series, so the three are not repeats of identical code. J/correct also moves with a few answers changing either way, so energy is the steadier figure. With the final kernel, the combined saving from A to C is 39.4% in J/correct.
+
+### Using the saved time for a lower clock
+
+This is a separate configuration, because the kernel and the clock change together. Source: [results/low_clock.jsonl](results/low_clock.jsonl).
+
+| Configuration | Runs | Energy | J/correct | p95 latency | Judge |
+|---|---:|---:|---:|---:|---:|
+| B, 650 MHz | 2 | 10,101 J | 55.51 | 8.60 s | 2 of 2 pass |
+| B, 600 MHz | 1 | 9,932 J | 54.87 | 9.35 s | fails latency |
+| C, 600 MHz | 3 | 9,592 J (-5.0%) | 52.51 (-5.4%) | 8.59 s | 3 of 3 pass |
+| C, 550 MHz | 3 | 9,368 J (-7.3%) | 51.20 (-7.8%) | 8.89 s | 3 of 3 pass |
+
+Changes are relative to B at 650 MHz. These settings have not been tested on the held-out questions. At 550 MHz the slowest run was only 0.09 s inside the latency limit.
+
+### Where else it was tested
+
+- **Higher clocks.** With two runs each, energy fell by 3.1% at 1200 MHz and 1.8% at 1800 MHz. There is no evidence that the saving grows with clock speed. One C run had a failed request, so it was excluded and replaced. Source: [results/clock_bc.jsonl](results/clock_bc.jsonl).
+- **Qwen3-1.7B, a side experiment.** The output head is a larger share of this smaller model, and the saving is larger: energy fell by 6.9% and p95 latency by 9.5% over three runs each. The frozen judge covers only Qwen3-4B, so the same limits were applied by hand. Source: [results/side_qwen3-1.7b.jsonl](results/side_qwen3-1.7b.jsonl).
+
+### Prior work on this method
+
+**The method is not new.** Several projects also score tokens at low precision, use an error bound to rule tokens out, and recheck the rest: [LightHead](https://github.com/vllm-project/vllm/issues/75643), [CertINT4](https://github.com/vllm-project/vllm/issues/76755), [Screened lm_head](https://github.com/vllm-project/vllm/pull/60566) and its [CPU version](https://github.com/vllm-project/vllm/pull/64246), and [tintero](https://github.com/GodGMN/tintero/pull/202). They report speed, and some support cases this kernel does not, such as sampling. I found no energy measurements in the parts I read. This project's contribution is the measured whole-run energy per correct answer, checked by a separate frozen judge.
 
 ## Baseline results
 
@@ -148,9 +189,11 @@ Configuration B uses online FP8 weights, vLLM's Marlin linear backend, and a gra
 
 The alternative has almost the same mean but exceeded the latency limit twice, so it was rejected. Source: [results/b_repeats.jsonl](results/b_repeats.jsonl). Lower clocks save energy here because the GPU stays busy for nearly the whole replay, and FP8 provides the latency headroom that makes a low clock acceptable.
 
-The concurrency and speculative decoding levers have not been measured yet. Configuration B has not been evaluated on the held-out questions or the secondary workload.
+The concurrency and speculative decoding levers have not been measured yet. Neither B nor C has been evaluated on the secondary workload.
 
 ## Reproduce the checks
+
+[reproduce_runbook.md](reproduce_runbook.md) gives the full steps, including the GPU runs. The commands below only check the saved results.
 
 Run commands from the repository root. Use a project virtual environment and the pinned dependencies.
 
@@ -177,7 +220,7 @@ New GPU measurements also require the model files, supported NVIDIA drivers, and
 | `harness/` | Server lifecycle, request replay, GPU controls, grading, and energy sampling |
 | `judge/` | Independent checks and experiment freeze |
 | `tune/` | Settings search, selection, confirmation, and reporting |
-| `kernel/` | Triton kernel, its correctness check and microbenchmark, profile analysis, proposal, and held-out declaration |
+| `kernel/` | Both Triton kernels, the vLLM plugin, correctness checks and microbenchmarks, profile analysis, proposal, and held-out declaration |
 | `trace/` | Request traces and their generation script |
 | `results/` | Append-only run records and saved raw evidence |
 | `tests/` | CPU tests for measurement logic, integrity, and lifecycle handling |
@@ -186,7 +229,7 @@ New GPU measurements also require the model files, supported NVIDIA drivers, and
 
 ## Scope and limitations
 
-This is an ongoing study on one laptop GPU, one model, and a small question set. The results do not directly transfer to data-centre GPUs or production traffic.
+This is an ongoing study on one laptop GPU, one main model, and a small question set. The results do not directly transfer to data-centre GPUs or production traffic.
 
 The metric covers GPU energy during replay. It excludes host CPU energy, other system components, and facility cooling. Close agreement between the harness and judge does not independently calibrate the power sensor.
 
@@ -196,7 +239,7 @@ A passing judge means the measured result satisfies the stated limits on the eva
 
 ## Related work
 
-Energy-aware inference and configuration tuning already have substantial prior work. This project aims to measure an additional kernel contribution against a tuned reference.
+Energy-aware inference and configuration tuning already have substantial prior work. This project measures an additional kernel contribution against a tuned reference. Prior work on the output-head method is listed in its own section above.
 
 - [ML.ENERGY Benchmark](https://arxiv.org/abs/2505.06371): inference energy measurement and automated optimisation.
 - [DynamoLLM](https://arxiv.org/abs/2408.00741): energy-aware configuration of inference clusters under latency requirements.
