@@ -1,0 +1,32 @@
+[run 11:20:32] repeat 1/1
+[run 11:20:32] === C-heldout-low600-20261227-112032-78b58a  [clk=600 fp8 head:certified]  -> results/low_clock_heldout_r2.jsonl
+[run 11:20:34] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 11:21:06] server healthy after 32s; warming up
+[gpu] cooling: 52°C -> target ≤50°C
+[run 11:21:14] start temp 50°C (threshold 50°C), clock 600 MHz; measuring
+[run 11:23:43] stopping server
+[run 11:23:43] done: wall=146.6s  E=9762J (mean 66.6W; nvml counter says 17723.289 J, diagnostic only)  acc=0.93  p95=8.28s  tok=272  J/correct=52.48250715991842  clk=600MHz  Tmax=56.0°C  errors=0  max send lag=0.003s
+[run 11:23:58] repeat 1/1
+[run 11:23:58] === C-heldout-low600-20261227-112358-78b58a  [clk=600 fp8 head:certified]  -> results/low_clock_heldout_r2.jsonl
+[run 11:24:00] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 11:24:32] server healthy after 32s; warming up
+[gpu] cooling: 51°C -> target ≤50°C
+[run 11:24:38] start temp 50°C (threshold 50°C), clock 600 MHz; measuring
+[run 11:27:06] stopping server
+[run 11:27:07] done: wall=146.3s  E=9725J (mean 66.5W; nvml counter says 18375.091 J, diagnostic only)  acc=0.92  p95=8.23s  tok=270  J/correct=52.85219420460053  clk=600MHz  Tmax=56.0°C  errors=0  max send lag=0.003s
+[run 11:27:21] repeat 1/1
+[run 11:27:21] === C-heldout-low550-20261227-112721-6004bc  [clk=550 fp8 head:certified]  -> results/low_clock_heldout_r2.jsonl
+[run 11:27:23] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 11:27:57] server healthy after 34s; warming up
+[gpu] cooling: 51°C -> target ≤50°C
+[run 11:28:03] start temp 49°C (threshold 50°C), clock 555 MHz; measuring
+[run 11:30:32] stopping server
+[run 11:30:32] done: wall=146.7s  E=9570J (mean 65.2W; nvml counter says 17098.148 J, diagnostic only)  acc=0.925  p95=8.60s  tok=271  J/correct=51.73095510521565  clk=555MHz  Tmax=56.0°C  errors=0  max send lag=0.003s
+[run 11:30:47] repeat 1/1
+[run 11:30:47] === B-heldout-low650-20261227-113047-c36fa1  [clk=650 fp8]  -> results/low_clock_heldout_r2.jsonl
+[run 11:30:49] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 11:31:21] server healthy after 32s; warming up
+[gpu] cooling: 51°C -> target ≤50°C
+[run 11:31:27] start temp 50°C (threshold 50°C), clock 660 MHz; measuring
+[run 11:33:56] stopping server
+[run 11:33:57] done: wall=147.1s  E=10420J (mean 70.8W; nvml counter says 18898.558 J, diagnostic only)  acc=0.93  p95=8.42s  tok=272  J/correct=56.02084102579924  clk=660MHz  Tmax=57.0°C  errors=0  max send lag=0.003s

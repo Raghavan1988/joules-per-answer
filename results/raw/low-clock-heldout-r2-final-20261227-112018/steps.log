@@ -1,0 +1,13 @@
+11:20:32 START C 600 try 1
+11:23:43   rc 0, seconds without AC 0, C-heldout-low600-20261227-112032-78b58a
+11:23:43   low clock samples 0
+11:23:57 START C 600 try 1
+11:27:07   rc 0, seconds without AC 0, C-heldout-low600-20261227-112358-78b58a
+11:27:07   low clock samples 0
+11:27:21 START C 550 try 1
+11:30:33   rc 0, seconds without AC 0, C-heldout-low550-20261227-112721-6004bc
+11:30:33   low clock samples 0
+11:30:47 START B 650 try 1
+11:33:57   rc 0, seconds without AC 0, B-heldout-low650-20261227-113047-c36fa1
+11:33:57   low clock samples 0
+11:33:57 END
