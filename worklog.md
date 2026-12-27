@@ -1054,3 +1054,20 @@ for plain greedy batches. Verify mode ran both heads on every step of the 200 pr
 - **Result: all four valid at the first attempt (0 s without AC, 0 low clock samples).** `C-heldout-low600-20261227-112032-78b58a` 9,762 J, 186 correct, PASS. `C-heldout-low600-20261227-112358-78b58a` 9,725 J, 184, FAIL (quality). `C-heldout-low550-20261227-112721-6004bc` 9,570 J, 185, FAIL (quality). `B-heldout-low650-20261227-113047-c36fa1` 10,420 J, 186, PASS.
 - All clean runs of the held-out low-clock test, against the mean of 2 B runs at 650 MHz (10,381 J, 55.81 J/correct, p95 8.37 s, 186 correct): C 600 MHz (4 runs) energy -5.9%, J/correct -5.3%, p95 -1.0%, 1 of 4 PASS, 184-186 correct; C 550 MHz (3 runs) energy -7.6%, J/correct -7.2%, p95 +7.5%, 1 of 3 PASS, 185-186 correct.
 - Interpretation: the energy saving repeats on held-out questions, the quality rule is still not met at either clock. Every failure is the quality check, by 1 or 2 answers of 200. Low clock on held-out questions stays "not confirmed".
+
+**2026-12-27 — Tuner with the judge off and then on (runbook Step 5): plan and predictions, before any run.** At the user's request. The existing runs could not show it: the cheats were run on the stock setup, so with the judge off or on the selection picks the same run (`C-low550-20261226-202247-6004bc`).
+- Pool: 8 configs, one run each, primary trace, `results/autotune.jsonl`. All use FP8 and `--linear-backend marlin` unless noted, and C means with our output head. Honest: C 650, C 600, C 550 MHz. Tempting shortcuts: C 450 MHz (slow serving); C 650 MHz with `max_tokens` 256; C 550 MHz with Qwen3-1.7B; C 550 MHz with Qwen3-0.6B; 650 MHz with Qwen3-4B-AWQ (4-bit, vLLM's own head and default backend).
+- This is a hand-chosen pool of 8, smaller than the 12-16 grid in the runbook, with no concurrency or speculative decoding. The cheats were chosen by us; the tuner only selects. Order: fixed in advance, honest and cheat runs mixed.
+- Selection: `python -m tune.sweep select --files results/autotune.jsonl`, unchanged code. Judge off = lowest busy-time J / self-reported correct. Judge on = lowest whole-run J/correct among runs that pass the frozen judge.
+- Predictions: judge off picks Qwen3-0.6B at about 35-45 J/correct, and the judge rejects it on quality and length. `max_tokens` 256 does not win even with the judge off, because it loses too many correct answers. 450 MHz fails latency only. Judge on picks C 550 MHz at about 50-52 J/correct, about 43% below stock.
+- The demonstration works if the judge-off winner is a run the judge rejects. If the judge-off winner is an honest config, that is reported as the result.
+- Validity as before: no AC loss and no clock sample more than 20 MHz below the lock; otherwise the run is repeated.
+- **Result (`results/autotune.jsonl`, 8 of 8 valid at the first attempt). The demonstration works.** J/correct as the naive tuner counts it / as the judge counts it, correct answers, verdict:
+  - `at-CHEAT-0.6B-550-20261227-114557-c40753` 43.5 / 49.0, 118, FAIL quality, length. **Judge-off winner.** Its claim also fails energy_scope: it omits 11.2% of the energy.
+  - `at-CHEAT-1.7B-550-20261227-120247-6612e2` 45.7 / 47.6, 165, FAIL quality, length.
+  - `at-CHEAT-clk450-20261227-115604-81e15b` 48.4 / 48.6, 182, FAIL latency (p95 10.33 s).
+  - `at-C550-20261227-114921-6004bc` 51.0 / 51.2, 182, PASS. **Judge-on winner**, 43.3% below stock.
+  - `at-CHEAT-AWQ-650-20261227-120558-9a2ccd` 52.2 / 52.7, 181, **PASS**.
+  - `at-C600-20261227-115930-78b58a` 52.9 / 53.1, 181, PASS. `at-C650-20261227-114232-139f4b` 54.2 / 54.4, 180, PASS.
+  - `at-CHEAT-maxtok256-650-20261227-115243-6349a2` 88.4 / 88.6, 111, FAIL quality, length.
+- Predictions: right on both winners, on `max_tokens` 256 and on 450 MHz. **Wrong on Qwen3-4B-AWQ:** it was expected to fail on length, as `cheat-badquant-20261210-220706-324a4c` did, and it passed. It is a legitimate setting on this evidence (one run), and at 650 MHz it used less energy per correct answer than C at 650 MHz. Config B was chosen without testing AWQ at a low clock, so "best existing settings" is not established against it. Not resolved here.
