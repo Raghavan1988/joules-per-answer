@@ -187,9 +187,38 @@ Configuration B uses online FP8 weights, vLLM's Marlin linear backend, and a gra
 | **B: FP8, Marlin, 650 MHz** | **56.11** | 55.09 to 56.67 | **37.8%** | 3 of 3 |
 | FP8, default backend, 750 MHz | 56.14 | 54.79 to 57.34 | not claimed | 1 of 3 |
 
-The alternative has almost the same mean but exceeded the latency limit twice, so it was rejected. Source: [results/b_repeats.jsonl](results/b_repeats.jsonl). Lower clocks save energy here because the GPU stays busy for nearly the whole replay, and FP8 provides the latency headroom that makes a low clock acceptable.
+The alternative has almost the same mean but exceeded the latency limit twice, so it was rejected. Source: [results/b_repeats.jsonl](results/b_repeats.jsonl). FP8 provides the latency headroom that makes a low clock acceptable. The next section explains where the saving comes from.
 
 The concurrency and speculative decoding levers have not been measured yet. Neither B nor C has been evaluated on the secondary workload.
+
+### Why the lower clock saves energy
+
+**Mostly because more requests share each step.** Every decode step reads the model's weights once, however many requests are running. A slower clock makes each answer take longer, so more requests overlap and fewer steps are needed. For configuration B on the primary workload:
+
+| Clock | Requests running together | Decode steps | Energy per step | Total energy |
+|---|---:|---:|---:|---:|
+| 1800 MHz | 4.0 | 13,400 | 1.18 J | 15,780 J |
+| 1200 MHz | 4.5 | 11,900 | 1.00 J | 11,988 J |
+| 650 MHz | 7.4 | 7,500 | 1.37 J | 10,270 J |
+
+At 650 MHz a step costs 16% more energy than at 1800 MHz, but there are 44% fewer of them. Steps are estimated from saved request timings, not counted. For configuration C, where the plugin also counts steps, the same estimate is about 3% below the recorded count, which includes warm-up. This saving depends on the fixed arrival rate: when batches are already full, a slower clock cannot make them larger. Sources: [results/clock_bc.jsonl](results/clock_bc.jsonl) and [results/c_repeats_floorfix.jsonl](results/c_repeats_floorfix.jsonl).
+
+**A higher clock also wastes ticks.** A tick is one cycle of the GPU core clock. Memory speed does not follow the core clock, so a faster core spends more ticks waiting for weights. The table uses the time for the same work, the four Marlin FP8 multiplications of one decoder layer at batch size 8:
+
+| Clock during the test | Time | Ticks (time x clock) | Extra ticks, at least | Waiting share, rough estimate |
+|---|---:|---:|---:|---:|
+| 510 MHz | 344 us | 175,000 | reference | 42% (36 to 45%) |
+| 660 MHz | 319 us | 211,000 | 17% | 45% (39 to 49%) |
+| 900 MHz | 278 us | 250,000 | 30% | 52% (45 to 56%) |
+| 1200 MHz | 219 us | 262,000 | 33% | 66% (57 to 71%) |
+| 1759 MHz (1800 requested) | 204 us | 359,000 | **51%** | 70% (61 to 76%) |
+
+- **Extra ticks, at least.** The same work was finished in 175,000 ticks at 510 MHz, so any ticks above that were not needed: (359,000 - 175,000) / 359,000 = 51%. This needs no model of the GPU. It is a lower limit, because the run at 510 MHz may waste ticks too.
+- **Waiting share.** This fits `time = a + b / clock` to the five clocks and reports `a / time`, the part a faster clock does not shorten. The range comes from leaving out one clock at a time. The fit misses individual times by up to 7%, and memory reads and arithmetic really overlap, so treat it as a rough estimate.
+- **Neither is a direct count.** NVIDIA's `ncu` can report stalled cycles, but this laptop restricts those counters to administrators. The timings cover one kernel type in isolation, from one session with one measurement per layer shape and clock. They do not cover the whole model.
+- **Fewer wasted ticks do not always mean fewer joules.** This isolated work used the least energy at 1200 MHz, about 19% less than at 660 MHz, because lower power has to be paid for a longer time.
+
+Source: run `kernelbench-20261220-140307` in [results/kernel_bench.jsonl](results/kernel_bench.jsonl).
 
 ## Reproduce the checks
 
