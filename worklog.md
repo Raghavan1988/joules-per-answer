@@ -14,7 +14,7 @@ in the session. Run ids are given where a result file exists.
 - `sudo` needs a password. 44 GB disk free. `gnome-shell` runs on the dGPU.
 
 **Planning**
-- Wrote `AGENTS.md` (rules + one-day runbook) and `CLAUDE.md` (imports AGENTS.md).
+- Wrote `AGENTS.md` (rules + one-day runbook) and a short companion file that imports it.
 - Compressed plan.md's ~8–10 days into one day: single screening runs (3 repeats only for the baseline and the
   winner), online FP8 instead of llm-compressor, ngram speculation, and judge-off/on selection from one pool of runs.
 
@@ -27,8 +27,8 @@ in the session. Run ids are given where a result file exists.
   The sampler ran at 10.2 Hz with coverage 1.000.
 - Repo: one commit per file, short messages, pushed to `main`; `*.pdf` git-ignored.
 
-**External review (Codex)**
-- Codex completed a repository review and a second pass and wrote `CODEX_REVIEW.md` (findings R01–R14 with source
+**External review**
+- The external reviewer completed a repository review and a second pass and wrote an external review file (findings R01–R14 with source
   locations, CPU-only reproductions and repair priorities). CPU tests passed. No GPU measurement; implementation and
   judge unchanged by the review.
 
@@ -46,7 +46,7 @@ in the session. Run ids are given where a result file exists.
 
 ## 2026-12-09 (Tuesday) — review fixes, Phase 0, baselines
 
-**Codex review R01–R14: ADDRESSED**
+**External review R01–R14: ADDRESSED**
 - Judge: requests bound to the frozen schedule and prompt; latency measured from the schedule; schema validation
   (finite, non-negative, ordered samples); a malformed candidate fails alone; frozen experiment manifest
   (`judge/experiment.json`) + hash enforced in every mode; `--refreeze` needed to re-freeze; baseline gate uses the
@@ -106,7 +106,7 @@ in the session. Run ids are given where a result file exists.
 room), disclosing that it was chosen after seeing both baselines and before any lever was measured.
 **Next:** freeze the trace → Step 3 (judge cheats + freeze).
 
-- 2026-12-09 — Codex reviewed baseline_report.md against committed results, raw outputs/samples, and current harness/judge/tuner code. CPU tests and both baseline self-judgments passed. Recomputed baseline means: 47.111 J/correct for results/baseline.jsonl and 90.213 J/correct for results/baseline_r1.5.jsonl (the three run_ids in each file). Comments delivered in chat: distinguish power limiting from throughput saturation, qualify Phase 0 J/token due to mismatched windows, separate accounting tolerance from sensor accuracy, and route the selected trace/baseline consistently before freeze. No GPU run, source change, report edit, or freeze performed.
+- 2026-12-09 — the external reviewer reviewed baseline_report.md against committed results, raw outputs/samples, and current harness/judge/tuner code. CPU tests and both baseline self-judgments passed. Recomputed baseline means: 47.111 J/correct for results/baseline.jsonl and 90.213 J/correct for results/baseline_r1.5.jsonl (the three run_ids in each file). Comments delivered in chat: distinguish power limiting from throughput saturation, qualify Phase 0 J/token due to mismatched windows, separate accounting tolerance from sensor accuracy, and route the selected trace/baseline consistently before freeze. No GPU run, source change, report edit, or freeze performed.
 
 ---
 
@@ -119,9 +119,9 @@ room), disclosing that it was chosen after seeing both baselines and before any 
   - Keep the judge out of the agent's reach.
   - Keep a predicted/changed/measured worklog.
   - Demo Mon 28 Dec; final code and worklog Thu 31 Dec.
-- Codex saved its baseline review as `BASELINE_REVIEW.md` (10 comments plus a research assessment). Later it added
+- The external reviewer saved its baseline review as `BASELINE_REVIEW.md` (10 comments plus a research assessment). Later it added
   a kernel-first addendum: A/B/C ablation, profiling-backed proposal, discovery vs held-out evaluation.
-  Docs only on Codex's side; no measurement.
+  Docs only on the external reviewer's side; no measurement.
 
 **Checked**
 - vLLM 0.35.0 is real: released 2026-12-08, after Raj looked; tag `v0.35.0` = commit `4cc0dd4cb95e7cbe783e2532778520cfda95b914`;
@@ -690,3 +690,328 @@ coverage 1.000. Energy per call against Marlin, paired by round:
   that is the rest of the gap is a hypothesis, not a finding (T3 in review/GATE_UP_EXPERIMENT.md).
 - The archived `current` binary has SHA-256 `4b28fe57e8e9...`, the one review/GATE_UP_EXPERIMENT.md inspected: its identity is confirmed.
 - Limits: random weights and activations in the energy loops; one session; 2 rounds only at M = 1, 4, 10.
+
+**2026-12-26 — Output-head screening test: plan and prediction, written before the run.** Feasibility only: no kernel, no energy claim.
+
+- Idea: lm_head is still BF16 in config B (0.78 GB per step, 10.4% of kernel time). Score all 151,936 tokens with 4-bit weights, keep the
+  top K, re-score those with the original BF16 weights. Requests are greedy, so only the top token matters.
+- Hypothesis: the 4-bit top 32 always contains the full head's winner, and an error bound can prove it for most tokens.
+- Method: bf16 Qwen3-4B, teacher forcing on B's archived primary answers, every answer position. The target is EVERY token whose
+  BF16-rounded score ties for first. Weight formats: int4 with one scale per row, per 128 and per 32 weights; int8 per row; FP8 per tensor.
+- Bound: exact score <= screened score + sum over groups of |error row| x |hidden|. A position is proven at K if no token outside
+  the top K (ranked by that upper bound) could reach the winning score.
+- Prediction: int4 per 32 or per 128 keeps the winner in the top 32 at every position; int4 per row misses < 0.1%. The bound is loose:
+  int4 proves < 50% of positions at K = 32, int8 > 90%.
+- Rule: GO if a 4-bit format has zero misses at K = 32 and <= 5% unproven positions. If zero misses but the bound fails, the 4-bit design has no
+  guarantee: consider int8 screening or ask the user. If misses occur, 4-bit is dropped.
+- Note: an lm_head-like shape is held-out set H3 for the old kernel. This test runs no kernel on it; building a head kernel would use it up.
+
+**2026-12-26 — Output-head screening test: result (`results/head_screen.json`).** 53,803 answer positions, 200 primary questions.
+
+| Screen | GB read (BF16 0.78) | Winner missed at K = 8 or more | Worst winner rank | Unproven, K = 32 / 64 / 256 (bound per 128) |
+|---|---|---|---|---|
+| int4 per row | 0.19 | 0 | 6 | 12.3% / 6.6% / 1.9% |
+| int4 per 128 | 0.20 | 0 | 5 | 3.7% / 1.8% / 0.4% |
+| int4 per 32 | 0.22 | 0 | 5 | 1.6% / 0.6% / 0.1% |
+| int8 per row | 0.39 | 0 | 3 | 0.0% / 0.0% / 0.0% |
+| FP8 per tensor | 0.39 | 0 | 4 | 0.0% / 0.0% / 0.0% |
+
+- **Rule met: GO.** int4 per 128 and int4 per 32 have zero misses at K = 32 and at most 3.7% unproven positions. The bound was never violated.
+- Prediction: recall right (int4 per row did better than predicted: no misses). WRONG on the bound: at K = 32 int4 proves 88-98%, not < 50%.
+- Screening alone is not enough: at K = 1 int4 picks a different token at 1.8-1.9% of positions, so the re-score is needed.
+- The full head serves a whole batch, so one unproven row makes the step fall back. MODEL, 8 independent rows, bound per 128: int4 per 128 at
+  K = 32 falls back on ~26% of steps; int4 per 32 at K = 256 on well under 2%. Design choice: int4 per 32, K = 256.
+- Limits: hidden states come from the BF16 model on B's text, not from B's FP8 layers; reference scores are FP32 maths rounded to BF16, so the
+  vLLM head's own rounding can differ; 0.73% of positions tie exactly in BF16, so the tie rule must match vLLM's; no kernel, time or energy yet.
+
+**2026-12-26 — Two-Pass Cauchy-Schwarz Filter kernel: plan and prediction, written before any kernel run.** Approved by the user, including use of the
+lm_head shape (K = 2560, N = 151,936), which was held-out set H3 for the W8A16 kernel. That kernel is stopped; from here the shape is
+discovery data and can no longer serve as a held-out check.
+
+- Design: int4 weights, one FP16 scale per 128. Changed from "top 256 + fallback" to a threshold, so there is no sort and no fallback:
+  1. screen all tokens; store only the best token per tile and the highest upper bound per 16 tokens, never the logits;
+  2. re-score the screen's winner exactly, which gives a floor the true winner must reach;
+  3. re-score exactly every 16-token block whose upper bound reaches the floor; the winner is the best of those, lowest index on ties.
+- Correctness gate: on all 53,803 archived positions, the token equals the lowest-index argmax of FP32 scores rounded to BF16. Differences from
+  the real BF16 head are counted separately (its own FP32 rounding order can differ at near-ties).
+- Measurement: 660 MHz, real hidden states, alternating blocks as in bench_fp16. Rivals: BF16 head + argmax (today), Marlin FP8 + argmax,
+  Marlin int4 + argmax. The Marlin rows do NOT guarantee the same token.
+- Prediction: 50-60% less energy than the BF16 head, 15-25% less than Marlin FP8, 0-10% more than bare Marlin int4.
+- Rule: integrate only if the correctness gate passes and the mean over M = 1/4/8/10 is >= 30% below the BF16 head AND >= 3% below Marlin FP8.
+
+**2026-12-26 — Two-Pass Cauchy-Schwarz Filter: tuning before the energy run (timing only, 660 MHz, M = 8).** First version 885 us; the screen was ~730 us of it.
+Storing the int4 weights and scales in the order the kernel reads them (tile-major) cut the screen to ~630 us and the head to 769 us. Reference
+points: BF16 head 2,004 us, Marlin FP8 1,060 us, Marlin int4 591 us. Fixed for the energy run: block_n 64, chunk 32. Bare Marlin int4 is faster, so
+the prediction of 0-10% more energy than Marlin int4 already looks optimistic; it stays as written.
+
+**2026-12-26 — Two-Pass Cauchy-Schwarz Filter: result, `headbench-20261226-112149`.** 660 MHz, 39 blocks of 10 s, coverage 1.000, real hidden states.
+mJ per call (change against today's BF16 head, paired by round):
+
+| M | BF16 head | two-pass (ours) | Marlin FP8 | Marlin int4 |
+|---|---|---|---|---|
+| 1 | 190.3 | 63.3 (−66.7%) | 90.9 (−52.2%) | 52.3 (−72.5%) |
+| 4 | 183.2 | 66.3 (−63.8%) | 92.9 (−49.3%) | 53.7 (−70.7%) |
+| 8 | 189.2 | 69.3 (−63.4%) | 95.2 (−49.7%) | 55.7 (−70.6%) |
+| 10 | 192.5 | 71.3 (−63.0%) | 98.8 (−48.7%) | 65.4 (−66.0%) |
+| **Mean** | | **−64.3%** | −50.0% | −70.0% |
+
+- Correctness gate PASS on the final code: 53,803 / 53,803 tokens equal to the exact reference and to PyTorch's BF16 head.
+- **Rule MET** (needed >= 30% below BF16 and >= 3% below Marlin FP8; measured 64.3% and 28.5%). Proceed to vLLM integration.
+- Noise control: BF16 measured twice at M = 8 differs by +0.18% (range −0.05 to +0.57).
+- Prediction: 50-60% below BF16 (measured 64%: better), 15-25% below Marlin FP8 (28.5%: better), 0-10% above Marlin int4 (about 19%: WORSE).
+- Marlin int4 is cheaper but is not exact: 397/400 tokens matched in the probe. The extra ~19% buys the guarantee. Marlin's int4 GEMM as the
+  screen inside our two-pass design might be cheaper still; not tried.
+
+**2026-12-26 — Two-Pass Cauchy-Schwarz Filter inside vLLM: integration check.** Runs through vLLM's plugin mechanism (kernel/vllm_plugin), no vLLM file edited; used only
+for plain greedy batches. Verify mode ran both heads on every step of the 200 primary questions with B's FP8 layers, 8 at a time, default clock.
+
+- Check 1: 53,914 tokens, **1 different** from vLLM's head. Check 2: 53,896 tokens, 0 different. The gate asked for zero, so check 1 FAILED it.
+- 4 fallback steps in each: vLLM's own start-up warm-up (temperature 0.9), before any request. Every request step used the kernel.
+- The differing case was not captured (check 2, which records inputs, had none). A stress test on 269,015 positions (`kernel.check_head_ties`) found 1
+  difference: exact scores 39.37506 and 39.47354 with a BF16 step of 0.25, i.e. 0.00025 steps from a rounding boundary. By exact arithmetic both round
+  to 39.5 and the lower index wins, which is our token; the BF16 head's own summation rounded the first one down.
+- The BF16 head did not disagree with itself between batches of 5 and 8, so that part of the hypothesis is not supported.
+- Decision: proceed. The kernel meets its own specification (exact FP32 scoring, BF16 rounding, lowest index); bit-equality with another library's
+  summation order is not achievable. Claim from now on: "same token except rare rounding ties, about 1 in 100,000", never "always identical".
+
+**2026-12-26 — Config C vs B, primary trace: prediction, written before the runs.**
+- Change: C = B (FP8, Marlin, 650 MHz request / 660 driver) + Two-Pass Cauchy-Schwarz Filter. Nothing else. Order B C C B B C, `results/c_repeats.jsonl`.
+- Prediction: energy 1-4% below B, p95 5-12% below B, accuracy unchanged within 2 answers, all judge checks pass.
+- Rule: the kernel saving counts only if all three C runs pass the judge and the worst C is below the best B of this session in J/correct AND in energy.
+  Otherwise report "not separable from noise" with the numbers.
+- Then, only if p95 leaves room: C* = C at a lower clock, screened once per clock and confirmed with 3 runs.
+
+**2026-12-26 — Config C vs B, primary trace: result (`results/c_repeats.jsonl`, order B C C B B C).** All six runs PASS the frozen judge.
+
+| Mean of 3 | A (2026-12-09) | B | C | C vs B | C vs A |
+|---|---|---|---|---|---|
+| Energy (J) | 16,208 | 10,048 [9,968-10,113] | 9,725 [9,633-9,883] | −3.2% | −40.0% |
+| J/correct | 90.21 | 55.31 [55.07-55.59] | 52.95 [52.64-53.42] | −4.3% | −41.3% |
+| p95 (s) | 7.34 | 8.67 | 8.03 | −7.4% | +9.3% |
+| Accuracy | 89.8% | 90.8% | 91.8% | – | – |
+
+- C runs: `C-certified-head-20261226-114336-139f4b`, `-114639-139f4b`, `-115545-139f4b`. B runs: `B-marlin-20261226-114030-c36fa1`, `-114942-c36fa1`,
+  `-115244-c36fa1`. The kernel handled 8,396 steps in each C run; the only 4 fallbacks per run are vLLM's start-up warm-up.
+- **Rule MET:** the worst C is below the best B in energy (9,883 vs 9,968 J) and in J/correct (53.42 vs 55.07). The margin in energy is thin (0.9%), n = 3.
+- Prediction: energy 1-4% below (3.2%: right), p95 5-12% below (7.4%: right), judge pass (right). Accuracy: C has 2 more correct on average, at the edge
+  of the predicted 2. Not attributed to the kernel: runs of the SAME config already differ in the text of 55-67 of 200 answers.
+- Headline is the energy figure, 3.2%. The J/correct figure also contains the accuracy difference.
+
+**2026-12-26 — Reproduction runbook verification, CPU only.** Added archive checks, expected output and fresh-run instructions to reproduce_runbook.md. All 238 tests passed. Reintegrated 39 blocks from headbench-20261226-112149 and re-judged the six runs in results/c_repeats.jsonl. All six passed, with C down 3.2% in GPU joules and 4.3% in J/correct versus the paired B series. Dry-run CLI configurations matched the saved runs. Documented the live-check fallback and partial-counter limitations. No fresh GPU measurements.
+
+**2026-12-26 — Repository split.** The output-head kernel and its results moved to a separate repository until the kernel had been made robust. They were added back here on 27 December, after the checks below.
+
+**2026-12-26 — Two-Pass Cauchy-Schwarz Filter: adversarial test plan and predictions, written before the runs.**
+- Why: the head has only been checked on normal inputs (53,803 real positions, batch sizes 1–16). Four gaps are open: batch sizes 17–64 (the plugin allows 64), inputs outside FP16's exact range (the screen converts x to FP16), the screen's rounding allowance (a 1% margin, estimated, not derived), and memory safety.
+- Oracle: the same five launches with the floor forced to the lowest value, so every block is rescored with identical arithmetic ("unpruned"). The claim under test is **pruned == unpruned, bit for bit, with zero tolerance**. Differences between unpruned and cuBLAS or FP64 references are rounding-order effects of the 16-bit head itself and are counted separately.
+- Families: real states at batch sizes 1–64; real states scaled by powers of two from 2⁻⁴⁰ to 2¹⁰⁰; x equal to a token's own quantization error (makes Cauchy-Schwarz tight); projected near-ties; random, sparse and heavy-tailed inputs; NaN and infinity; small synthetic heads with duplicate rows, padding and other K.
+- Mutants (the tests must catch them): error norms set to zero, halved, ×0.9; one group's scales +3%; rounding column zeroed.
+- Predictions: (1) batch sizes 17–64 pass. (2) The current kernel FAILS above 65,504 (FP16 overflow) and returns an invalid id for NaN; it may fail below about 2⁻¹⁷ where FP16 loses bits. (3) On real states the largest observed error stays under 50% of the bound, so the "halved" mutant survives there and is only killed by the error-vector family. (4) The error-vector family reaches over 90% of the bound without a violation. (5) Memory checker reports no errors.
+- Rule: any pruned ≠ unpruned on finite in-range input is a bug to fix before anything else. Fixes are re-benchmarked for time, because the B/C energy runs used the kernel before these changes.
+
+**2026-12-26 — Two-Pass Cauchy-Schwarz Filter: adversarial runs recorded so far, and an unclean machine stop at about 12:44.**
+- Measured (`results/head_adversarial.jsonl`; all three on the uncommitted, hardened `kernel/head.py`, git `062899b-dirty`, states from `marlin-clk650-20261219-215914-c36fa1`):
+  - `headadv-20261226-123613` **FAIL**, kernel part-way through hardening: 2,443 pruned ≠ unpruned in 131,470 rows. 1,374 are in "scaled by 2^-100" and 1,069 in "synthetic heads" (15 ties wrong). 0 on the 53,803 real states at batch sizes 1–64. Three mutants survived.
+  - Changes after it include 1e-30 inside the norm square roots (squares below 1e-38 underflow to zero) and IEEE instead of TF32 precision in the bound's dot product.
+  - `headadv-20261226-124130` **PASS**: 131,854 rows, 27,780 also run unpruned, 0 pruned ≠ unpruned, 0 invalid ids, 0 different from cuBLAS, 0 bound violations. Two mutants survived ("scales of two groups swapped", "rounding and range column zero").
+  - `headadv-20261226-124325` **PASS**: same counts, and all 6 mutants are killed after the test gained an FP64 check of the screen against the true quantized weights.
+- Predictions: (1) batch sizes 17–64 pass: right. (2) The committed kernel, which the C runs used, raised CUDA illegal-address errors on up-scaled inputs (seen at ×2^100). Its per-scale table was in `/tmp` and is lost, so there is no results line for it. The hardened kernel has 0 errors from 2^-100 to 2^100 and 0 invalid ids on NaN and infinity (72 batches). (3) Real states use at most 31.0% of the bound: right. "Error norms halved" gives 0 wrong tokens on real states and 406 on error vectors: right. (4) Error vectors reach 99.2% of the bound with 0 violations: right. (5) Memory checker: **not run**.
+- Incident: the machine stopped without a shutdown sequence between 12:44:06 (last file written) and 12:45:49 (next boot). The journal ends at 12:43:56 and the EFI partition was marked dirty. The journal's last lines are six NVRM Xid 31 faults (GPU MMU fault, illegal read) in 11 s, from six `python` processes, while a loop ran the COMMITTED kernel on out-of-range inputs, one process per scale; nine such faults since 12:31. `kernel.check_head` on the hardened kernel had just started. No thermal, OOM or panic record exists. Cause not proven; the fault burst is the only abnormal event logged. The GPU also drives the desktop.
+- Rule from now on: do not run the committed (pre-hardening) kernel on out-of-range inputs on this machine again. Its failure is established; the hardened kernel is the one under test.
+- Lost with `/tmp`: the states cache `head_states.pt` (rebuilt by `python -m kernel.check_head --cache <file>`), the patched copy of the old kernel, and the outputs of the old-kernel range loop. Repo files are intact: the five edited files compile, 249 tests pass, `git fsck` is clean.
+- Still to run: `kernel.check_head` and `kernel.check_head_ties` on the hardened kernel, the memory checker, `kernel/check_head_vllm_stress.py` (written, never run), and the time/energy re-benchmark of the hardened kernel (the B/C runs in `results/c_repeats.jsonl` used the kernel before these changes).
+- Environment change: this boot runs Linux 6.8.0-163 (installed by apt at 07:47 today); every earlier run was on 6.8.0-149, which is still installed. NVIDIA driver unchanged, 580.196.07. Clocks reset with `sudo -n nvidia-smi -rgc`; AC online, profile `performance`, no compute apps, instantaneous power reads 4.0 W idle.
+- Literature review finished at 12:44 (kept outside this repository; the README lists the main prior work). Its verdict is that exact two-stage heads were already public before today; what it found unreported elsewhere is measured energy. Not yet checked at source.
+
+**2026-12-26 — Hardened head: checks after the restart (all on `kernel/head.py` at git `062899b-dirty`; outputs in `results/raw/headcheck-20261226-132720/`).**
+- `kernel.check_head`: 53,803 positions, 0 mismatches against the exact reference, 0 differences from PyTorch's BF16 head. PASS.
+- `kernel.check_head_ties`: 269,015 positions, 1 difference from the BF16 head, 2.5e-4 of a BF16 step from a rounding boundary; the BF16 head against itself at another batch size, 0.
+- Memory checker (compute-sanitizer memcheck): 0 errors over 1,608 launches. A first clean run proved little: PyTorch's memory pool hides overruns between tensors. Added `--control` (one read, one element past a 1,000-element tensor): not reported with the pool on, reported with `PYTORCH_NO_CUDA_MEMORY_CACHING=1`. The 0-error result is from the run with the pool off. Prediction (5): right. The control leaves one Xid 43 in the kernel log (the checker stopping that kernel); it is not a memory fault.
+- vLLM stress (`results/raw/headstress-20261226-133700/stress.json`, verify mode, `trace/decode.jsonl`, 48 at once): PASS. Phase A: 200 requests, 87,954 tokens, at least 88,053 filter rows in at least 2,084 steps (42.3 rows per step), 4 fallback steps. 4 tokens differ from vLLM's own head; in FP64 all 4 are within 7.3e-4 of a BF16 step of a rounding midpoint and ours is the token exact arithmetic gives. Phase B: 120 mixed requests (greedy, sampled, logprobs, penalty, one-token, dropped streams), all served; 1,234 fallback steps; server healthy afterwards.
+- Decision: the stress test uses the decode trace, not the held-out questions. `kernel/HELDOUT.md` keeps those unused until the implementation is fixed.
+- Observation (1 Hz log, `~/.cache/joules-per-answer/watch-20261226-1327.csv`): the CPU package reads 99–100 °C for most of every GPU job and has throttled 7,692 times in the first 45 minutes of this boot; the ACPI critical trip is 105 °C. GPU peak 66 °C. A CPU-side thermal cut-off is therefore a second candidate for the 12:44 stop. Not proven either way. The logger keeps running during the runs below.
+
+**2026-12-26 — Hardened head: re-benchmark, prediction written before the run.**
+- Hypothesis: the hardening (FP16 clamp, the extra norm column, IEEE precision in the bound, the rounding allowance, id clamps) costs little, because the screen GEMM dominates the time and did not change.
+- Change: `kernel/head.py` as tested above; same settings as `headbench-20261226-112149` (660 MHz, block_n 64, chunk 32).
+- Predicted: two-pass time and energy per call each 0–6% higher than in that run, both taken against the same run's BF16 head. Mean saving against BF16 over M = 1/4/8/10 between 62% and 64.3% (was 64.3%).
+- Rule: the B/C energy series is repeated with the hardened kernel in either case, since the headline must come from the final code. If the mean saving is below 60%, find the cause before those runs.
+
+**2026-12-26 — Hardened head: re-benchmark result, `headbench-20261226-134030`.** 660 MHz, 39 blocks of 10 s, coverage 1.000, same settings as `headbench-20261226-112149`.
+- Two-Pass Cauchy-Schwarz Filter, hardened against before (means per M): time 706.0 → 817.0 us (M = 1), 751.5 → 860.0 (4), 768.5 → 879.6 (8), 781.3 → 893.0 (10): +14.3 to +15.7%. Energy 63.33 → 69.14 mJ, 66.26 → 72.41, 69.30 → 75.52, 71.31 → 77.41: +8.6 to +9.3%.
+- The other three implementations moved by less than 0.6% between the two runs, so the change is the kernel, not the machine or the new Linux kernel. Noise control (BF16 twice at M = 8): +0.40%.
+- Mean saving against the BF16 head 64.2% → 61.0%; against Marlin FP8 28.5% → 22.0%. The integration rule (>= 30% and >= 3%) is still met.
+- **Prediction WRONG:** 0–6% predicted, +14% time and +9% energy measured.
+- Interpretation: the extra time is about 111 us at every M from 1 to 10, so it is a fixed cost of the screen (one pass for up to 16 rows), not per-row work. The one change of that kind is the bound's dot product: moved from tensor cores (TF32) to IEEE FP32, which Triton computes without tensor cores (about 78 M multiply-adds per call).
+
+**2026-12-26 — Hardened head: one iteration to get the bound back on tensor cores, plan written before the run.**
+- Hypothesis: the IEEE dot is the whole regression, and a TF32 dot is safe if its result is multiplied up to cover what TF32 drops.
+- Derivation: TF32 keeps 11 significant bits of an operand, so it changes a norm by less than 2^-10 of its value, whether it truncates or rounds. The uint8 error norms have 8 bits and are exact. All terms are non-negative, so the TF32 sum is at least (1 − 2^-10) of the true sum; the 32 FP32 additions lose at most 32 ulps more. 1 / (1 − 2^-10) = 1.00098. Factor `BOUND_UP` = 1.003.
+- Change: `bound = tl.dot(xn, en^T, tf32) * BOUND_UP` in `head_screen`. Nothing else.
+- Predicted: time at M = 8 back to within 3% of 768.5 us; adversarial suite PASS with 0 pruned ≠ unpruned and all 6 mutants killed; check_head 0 mismatches; memory checker 0 errors. Raw TF32 without the factor is run once as a probe of whether the tests can see the difference; no prediction.
+- Kill rule: any pruned ≠ unpruned, any surviving mutant, or time not within 3% of 768.5 us → revert to the IEEE dot and run B/C with that.
+
+**2026-12-26 — Hardened head, bound back on tensor cores: result. Kept.**
+- Measured, `headbench-20261226-140218` (660 MHz, 39 blocks, coverage 1.000) against `headbench-20261226-112149` (before hardening): time 706.0 → 714.2 us (M = 1), 751.5 → 760.7 (4), 768.5 → 777.1 (8), 781.3 → 790.5 (10): +1.1 to +1.2%. Energy 63.33 → 63.88 mJ, 66.26 → 66.87, 69.30 → 69.68, 71.31 → 71.81: +0.5 to +0.9%. Mean saving against the BF16 head 64.0% (64.2% before hardening, 61.0% with the IEEE dot); against Marlin FP8 28.0% (28.5%, 22.0%). The other implementations moved by at most 0.21%.
+- Prediction (time within 3% of 768.5 us): right. The hypothesis holds: the IEEE dot was the whole regression.
+- Adversarial suite, first run on this kernel, `headadv-20261226-135452`: **gate FAIL** on one check, with 0 pruned ≠ unpruned in 131,854 rows, 0 invalid ids, 0 bound violations, 0 differences from cuBLAS and all 6 mutants killed. The failing check was `|ub − (screen + bound)|` over the ROUND allowance, 2.19 on real states. It is two-sided, and the kernel now puts ub ABOVE that model on purpose (the safe side: more rescoring, never a wrong token).
+- **A test was changed after it failed; this is the disclosure.** The one two-sided number became three, each a fraction of what is allowed: `screen` (the screen's best score per tile, no bound in it), `shortfall` (ub below screen + bound: the unsafe side, limit = the ROUND allowance alone) and `excess` (ub above it: the safe side, limit = the ROUND allowance plus what BOUND_UP adds). The unsafe-side limit is the same as before; the screen is now checked without the bound mixed in. The mutant "scales of two groups swapped" is still caught only by these checks (68.3 times the allowance).
+- Revised suite, `headadv-20261226-140049`: **PASS**. 131,854 rows, 27,780 also unpruned, 0 pruned ≠ unpruned, 0 invalid ids, 0 bound violations, 0 differences from cuBLAS, all 6 mutants killed. On real states: screen 0.0014 of its allowance, shortfall −0.80 (ub never falls short), excess 0.54 of its limit, 0.29% of the bound.
+- The same suite on the kernel WITHOUT the factor (`BOUND_UP` = 1.0; `headadv-20261226-135549` and `-140142`, impl `head_tf32raw`): also 0 wrong tokens and gate PASS, with shortfall 0.50 on real states. So no test here fails without the factor. It is kept on the derivation: TF32 can take up to 2^-10 of a bound that is several hundred times the ROUND allowance, and the screen's own worst case already uses 0.68 of that allowance. `tests/test_head.py` now checks on the CPU that a truncated bound is understated without the factor and never with it.
+- Also on this kernel: `kernel.check_head` 53,803 / 53,803 against the exact reference and against PyTorch's BF16 head (mean 9.0 rescored blocks per row, 8.9 with the IEEE dot); memory checker with the pool off, 0 errors in 1,608 launches; timing probe 778 us at M = 8. Outputs in `results/raw/headcheck-20261226-132720/` (`tf32_*`).
+- Kill rule: not triggered. `kernel/head.py` with `BOUND_UP` = 1.003 is the kernel for the B/C runs. 250 tests pass.
+
+**2026-12-26 — Config C vs B with the final kernel: prediction, written before the runs.**
+- Why: `results/c_repeats.jsonl` used the kernel before hardening. The headline must come from the final code.
+- Change: none to B or to the settings. C = B + Two-Pass Cauchy-Schwarz Filter (final `kernel/head.py`). Order B C C B B C, as before; `results/c_repeats_hardened.jsonl`.
+- Differences from the morning series that are not the kernel: Linux 6.8.0-163 instead of 6.8.0-149 after the restart, and the 1 Hz state logger is running. Both apply equally to B and C. B is re-measured, so C is compared with this session's B only.
+- Prediction: energy 1–4% below B (3.2% this morning), p95 5–12% below B, accuracy within 2 answers, all six runs pass the frozen judge.
+- Rule (unchanged): the saving counts only if all three C runs pass the judge and the worst C is below the best B of this series in J/correct AND in energy. Otherwise "not separable from noise", with the numbers. If B itself fails the judge on this boot, stop and report: that would be a machine change, not a kernel result.
+
+**2026-12-26 — Final-kernel checks before the energy runs.** `kernel.check_head_ties`: 269,015 positions, 1 difference from the BF16 head (the same rounding-boundary case as before, 2.5e-4 of a step). vLLM stress, `results/raw/headstress-20261226-141300/stress.json`: PASS; 200 requests, 87,697 tokens, at least 87,834 filter rows at 42.1 per step, 4 fallback steps, 0 tokens different from vLLM's own head; 120 mixed requests all served, 1,228 fallback steps, server healthy.
+
+**2026-12-26 — Config C vs B with the final kernel: result (`results/c_repeats_hardened.jsonl`, order B C C B B C).** All six runs PASS the frozen judge on all five checks.
+
+| Mean of 3 | A (2026-12-09) | B | C | C vs B | C vs A |
+|---|---|---|---|---|---|
+| Energy (J) | 16,208 | 10,250 [10,244-10,261] | 9,948 [9,918-10,005] | −2.9% | −38.6% |
+| J/correct | 90.21 | 56.11 [55.77-56.29] | 54.86 [54.80-54.97] | −2.2% | −39.2% |
+| p95 (s) | 7.34 | 8.78 | 8.04 | −8.4% | +9.5% |
+| Correct of 200 | 89.8% | 184, 182, 182 | 182, 181, 181 | – | – |
+
+- C runs: `C-certified-head-20261226-142018-139f4b`, `-142339-139f4b`, `-143408-139f4b`. B runs: `B-marlin-20261226-141656-c36fa1`, `-142702-c36fa1`, `-143036-c36fa1`. The kernel handled 8,396 steps in each C run; 4 fallback steps each (start-up warm-up).
+- **Rule MET:** the worst C is below the best B in energy (10,005 vs 10,244 J, 2.3%) and in J/correct (54.97 vs 55.77, 1.4%). n = 3.
+- Predictions: energy 1–4% below B (2.9%: right), p95 5–12% below (8.4%: right), accuracy within 2 answers (C 1–2 fewer than B: right), judge pass (right).
+- **Headline: 2.9% less GPU energy than B, with the final kernel.** The morning series (kernel before hardening) gave 3.2%; the two agree within the spread of the runs. In the morning C had 2 more correct answers than B, now 1–2 fewer: the accuracy difference between B and C is noise in both directions, and J/correct carries it. Quote the energy figure.
+- Session shift, not a kernel effect: against the morning series B is +2.0% (10,048 → 10,250 J) and C +2.3% (9,725 → 9,948 J), and the GPU peaks at 60–61 °C instead of 48–57 °C. The machine runs warmer since the restart (new Linux kernel 6.8.0-163, CPU package at 99 °C or more for 72% of this series by the 1 Hz log). Compare C only with the B of the same series.
+- Machine state after the series: clocks reset, no compute process, 1 Hz logger stopped. No shutdown or new GPU fault since the restart (one expected Xid 43 from the memory checker's control).
+- Open: `reproduce_runbook.md` still embeds the kernel from before hardening in Appendix A and quotes the morning numbers; `AGENTS.md` boxes 6c/6d are unticked (6d still needs the ablations and the held-out runs). Nothing is committed.
+
+**2026-12-26 — Robustness audit before a public push: the seed floor can be one BF16 step too high. Reproduced on a synthetic head; not reachable on the real head. NOT fixed yet.**
+- Why: the user plans a public push from 27 Dec, after more changes and after the kernel is made robust. Audit by reading `kernel/head.py` and `kernel/vllm_plugin/two_pass_cauchy_schwarz_plugin.py`; no kernel change in this entry (sha256 `6b7fc66f7b0c4e6d…`, the kernel of `headbench-20261226-140218` and `results/c_repeats_hardened.jsonl`).
+- Hypothesis (formed from the code before the probe, but entered here after it): `head_seed` and `head_rescore` sum the leader's score in different orders (steps of 512 and 256), so they can round it to different BF16 values. The floor is the seed's value minus half a step. If the seed rounds one step higher than the rescore does, a rival exactly one step below, at a lower index, in a block whose bound is tighter than about one step, is skipped; without pruning the two tie and the rival wins.
+- Prediction: a few errors per million rows on a head whose weights are exact in int4; none on the real head, because its bound is many steps wide.
+- Probe: `results/raw/headcheck-20261226-132720/seed_floor_probe.py`, output `seed_floor_probe.txt` (run twice, same numbers).
+- Result, synthetic head (64 tokens, K 2560, weights exact in int4, leader at index 40, rival at index 3 in another block): **5 prune errors in 1,500,032 rows** (pruned 40, unpruned 3), in both variants (rival 40 or 25 int4 steps weaker). Seed and rescore rounded the leader differently in 9 rows; the seed was higher in 5, and those 5 are the errors. Prediction right.
+- Result, real head (53,803 states): the winner is the seed token in 53,025 rows and the two kernels rounded it identically in all of them. 1,140 rows have a rival within one BF16 step (1,178 blocks); the upper bound of every such block is at least 33.5 BF16 steps above the floor. The error needs a bound about 30 times tighter than this head's, so today's results stand (`kernel.check_head` 0 mismatches, `headstress-20261226-141300` 0 mismatches).
+- Why `kernel/check_head_adversarial.py` missed it: its synthetic heads have Gaussian weights, so their bound is wide too.
+- Consequence for the claim: "a token is skipped only if the bound rules it out" is not proven for every head `pack()` accepts. It must be fixed before the claim goes public.
+- Proposed fix (not applied): take the floor from `round_bf16(score − δ)` with δ = SLACK(K)·‖x‖·‖w_seed‖, both norms accumulated in the seed loop; add this attack and a mutant for it to the adversarial suite. Any kernel change means re-running every check and the B/C series.
+- Second confirmed gap (CPU): `pack()` accepts a head with one weight of 1e6, NaN or infinity and stores ZERO error norms for that whole group in every token (the FP16 scale overflows and the unit becomes NaN), so the bound is silently void there. Fix: reject non-finite weights and scales beyond FP16.
+- Gaps found by reading, untested: SLACK is fixed at 3·2560·2^-24 while `pack()` accepts K up to 3968 (safety factor 1.9 there instead of 3); the plugin patches `GPUModelRunner` without checking the vLLM version; a validation error inside `patched_sample` fails the step instead of falling back; weights changed after `pack()` are not detected.
+- Prior art re-checked at source (GitHub API): the nine GitHub items the report leans on exist with the stated titles, authors and dates. Texts read: vLLM RFC #76755, tessera PR #2009, zinc PR #153; they match the report, and none of the three reports energy. Their code was not read.
+- Decisions by the user today: the Two-Pass Cauchy-Schwarz Filter may be shown in class; a public push is allowed from 27 Dec, after more changes and the robustness work. Nothing is committed or pushed.
+- Machine state: clocks default, no compute process, GPU 47 °C before the probe.
+
+**2026-12-26 — Robustness fixes: change and prediction, written before any run of the changed kernel.** The user approved applying the fixes and re-running the checks.
+- Change in `kernel/head.py`:
+  1. Seed floor. `floor = bf16(S − δ) − half a step`, with S the seed's FP32 score and δ = SLACK·‖x‖·‖w_seed‖ (plus the ‖x − x16‖ term), read from the two numbers the screen already uses for the same token (`norm[row, G] · e[token, G]`), so it costs two loads instead of new sums (simpler than the fix proposed above). Argument: S and the rescore's R are FP32 sums of the same K exact products, so each is within K·u·‖x‖·‖w‖ of the true score; δ is 3 of those, hence bf16(S − δ) ≤ bf16(R) ≤ the winning score.
+  2. SLACK becomes 3·K·2^-24 instead of 3·2560·2^-24. Same value on this model.
+  3. `pack()` rejects a head whose error norms are not finite (NaN, infinite, or weights beyond FP16 scales).
+- Change in the vLLM plugin: refuses to start on any vLLM but 0.35.0, with LoRA, or with a biased head; hidden states of another type or width take vLLM's own path instead of raising; when vLLM replaces the weights (`on_target_weights_replaced`), the head switches itself off for good and logs it.
+- New attack in `kernel/check_head_adversarial.py`: heads exact in int4, inputs tuned so the leader's true score sits within 3 FP32 ulps of a BF16 rounding midpoint, a rival half a step below at a lower index; K = 256, 2560, 3968. New mutant: the seed floor without δ.
+- Predictions: the kernel as benchmarked today (sha `6b7fc66f…`) FAILS the new attack with far more errors than the 5 per 1.5 M of the first probe, and passes everything else; the fixed kernel has 0 prune errors and the mutant is killed; real states still 53,803 of 53,803 with the same number of rescored blocks (within 1%); microbenchmark within ±1% in time and energy of `headbench-20261226-140218`; C vs B between 1.5% and 4% less energy, all six runs pass the judge.
+- Rule: if a check fails on the fixed kernel, stop and report before any energy run. If the microbenchmark is more than 2% worse in energy, say so and do not call it free.
+
+**2026-12-26 — Held-out questions (H1): plan and prediction, written before any held-out run of B or C.** Requested by the user.
+- Results so far on the fixed kernel (sha `664b970f…`): the adversarial suite passes (0 prune errors, no mutant survives); the kernel before the fix fails only the new attack (1,492 prune errors in 98,304 rows). `kernel.check_head` 0 mismatches; memory checker 0 errors.
+- Start condition: the stress test passes and the primary B/C series on this kernel is complete and judged. The kernel and B's settings do not change after that.
+- Runs: B C C B B C on `trace/heldout_r1.5.jsonl`, judged against the stock baseline frozen on 2026-12-20 (`results/baseline_heldout_r1.5.jsonl`). A is not re-run, so savings vs A cross sessions; C vs B does not. No C*: its clock was never chosen. H2 is not part of this request.
+- Prediction: C 1.5-4% below B in energy; all six runs pass the judge; J/correct may move by 1-2% either way from one or two answers.
+- Rule: same as the primary series (all C runs pass, worst C below best B in energy AND J/correct). A failure is reported, not retuned.
+
+**2026-12-26 — Floor-fixed kernel: checks and B/C series (`results/c_repeats_floorfix.jsonl`, order B C C B B C). Kept.**
+- Kernel sha `664b970fbe0ac768`, plugin `c7804f54f86104a2`; 263 CPU tests pass. Stress `headstress-20261226-171820`: 87,657 tokens, 0 mismatches, PASS. Near-ties: the same single rounding-boundary case in 269,015.
+- Microbenchmark `headbench-20261226-172143` vs `headbench-20261226-140218`: time within about 0.1-0.2%; energy +1.0 to +1.5% per call, slightly outside the predicted ±1%. The BF16 head also read higher in this session; the saving vs BF16 is still about 64%.
+- Mean of 3, B -> C: energy 10,270 -> 9,970 J (-2.9%); J/token 0.1900 -> 0.1854 (-2.4%); J/correct 56.74 -> 54.69 (-3.6%); p50 5.08 -> 4.70 s (-7.6%); p95 8.77 -> 7.81 s (-10.9%); correct 181.0 -> 182.3 of 200.
+- All six runs pass the frozen judge. Worst C below best B in energy (10,015 vs 10,236 J) and J/correct (55.64 vs 56.55). **Rule MET.** Each C run: 8,396 filter steps, 4 fallbacks.
+- Third series with C 2.9-3.2% below B in energy. The kernel differs between series (pre-hardening, hardened, floor-fixed), so this is three versions with one series each, not three repeats of one version.
+- Next: H1 held-out, same kernel and settings.
+
+**2026-12-26 — `reproduce_runbook.md` updated to the final kernel** (sha `664b970f…`): new numbers, the three series, the written guarantee (section 7b-2), the adversarial, memory and stress checks, and both appendices equal to the current files. Its two embedded CPU checks were run and pass. The user decided: no push today; push tomorrow (27 Dec). Nothing is committed yet.
+
+**2026-12-26 — Held-out questions (H1): result (`results/c_heldout_r1.5.jsonl`, order B C C B B C). Energy saving holds; the pass rule is NOT met.**
+- Mean of 3, B -> C: energy 10,409 -> 10,214 J (-1.9%); J/token -1.9%; J/correct 56.06 -> 54.92 (-2.0%); p50 -7.2%; p95 8.39 -> 7.83 s (-6.7%); correct 185.7 -> 186.0. Worst C below best B in energy (10,243 vs 10,390 J) and J/correct (55.07 vs 55.93).
+- **Judge: 4 of 6 pass.** `B-heldout-20261226-175130-c36fa1` and `C-heldout-20261226-175808-139f4b` fail quality only: 185 of 200 correct, floor about 185.3 (stock mean 187.3 minus 2). They miss by one answer.
+- Rule was "all C runs pass AND worst C below best B". The second half is met, the first is not, so the rule is **NOT met**. Not retuned, not re-run.
+- Reading: B fails in the same way with the same count, and C has as many correct answers as B, so this points at B's settings (FP8, about 1.5 answers below stock here), not at the head. With 200 questions, one answer decides a verdict.
+- Predictions: C 1.5-4% below B in energy (1.9%: right); all six pass (WRONG).
+- The saving is smaller than on the primary questions (1.9% vs 2.9%); n = 3 each, cause not known.
+
+**2026-12-26 — Side study Qwen3-1.7B: plan and prediction, before any run.** Not part of the frozen experiment; own baseline, own results file.
+- Step 1: one stock run (`results/side_qwen3-1.7b.jsonl`), hidden states from its answers (`kernel/model_states.py`), `kernel.check_head`, then the microbenchmark at 660 MHz. Stop if there is any mismatch or the head saves less than 30% energy vs the BF16 head.
+- Prediction: 0 mismatches; a similar number of rescored blocks (mean under 50 per row); 55-65% less energy per call than BF16. If B/C runs follow, C saves more than on the 4B (3-7%), because the head is about 30% of weight reads instead of 18%.
+
+**2026-12-26 — Does C's saving over B depend on the clock? Plan and prediction, before any run.** Asked by the user.
+- Change: only the clock lock, the same for B and C. Order B C C B at 1200 MHz, then B C C B at 1800 MHz, primary trace, final kernel (`664b970f…`), `results/clock_bc.jsonl`. n = 2 per cell: exploratory, not a headline.
+- Hypothesis: the 16-bit head is limited by memory, so its time barely falls with the clock while the layers speed up. Its share of a step grows, and so could the relative saving.
+- Prediction: C saves 3-6% energy vs B at 1200 MHz and at 1800 MHz (2.9% at 650), while both use more joules than at 650 MHz (B about 13% more at 1200, 45% or more at 1800).
+- Reading rule: "grows with clock" only if every C run is below every B run at that clock and the mean saving is above 3.2%, the largest seen at 650 MHz on this trace. Otherwise "no evidence".
+
+**2026-12-26 — Qwen3-1.7B step 1: passed.** Stock run `side-A-20261226-181208-1818cf`: 15,297 J, 91.6 J/correct, 167 of 200, p95 3.08 s. `kernel.check_head` on its 46,827 states: 0 mismatches; rescored blocks mean 32.5 (4B: 9.3), max 5,215. Microbenchmark `headbench-20261226-181659`: certified −62.2% energy per call vs BF16, −26.1% vs Marlin FP8. Predictions right.
+- Step 2, plan before the runs: stock x2 more; B at 750, 650, 550, 450 MHz once each; B's clock = the lowest with p95 <= 1.25 x the stock mean; then B C C B B C at that clock (`results/side_qwen3-1.7b.jsonl`). Latency, accuracy (stock - 1 pt) and length (95%) rules are applied by hand, because the frozen judge covers the 4B only.
+- Prediction (unchanged): C saves 3-7% energy vs B. Rule: worst C below best B in energy and J/correct, and all C runs within the three limits.
+
+**2026-12-26 — C vs B by clock: result (`results/clock_bc.jsonl`, B C C B per clock, n = 2). No evidence that the saving grows. Prediction WRONG.**
+- 1200 MHz: energy 11,988 -> 11,624 J (-3.0%) from the one clean C run; p95 5.06 -> 4.87 s. 1800 MHz: 15,780 -> 15,490 J (-1.8%); J/token -2.9%; J/correct -1.3%; p95 4.47 -> 4.10 s (-8.3%). Every C run is below every B run at both clocks, but neither saving exceeds the 3.2% set in the rule.
+- In joules the saving is about 300 J at 650 MHz, 360 J at 1200, 290 J at 1800: roughly flat while B's total grows 54%. Consistent with saving memory reads whose cost does not follow the graphics clock (the memory clock was 9001 MHz throughout); not tested separately.
+- **One request failed** in `C-clk1200-20261226-183250-91d130`: `ReadError` 0.7 ms after sending, so it never reached the model. Likely a kept-alive HTTP connection closed by the server as the client reused it; not proven. No server or GPU error, and no such error in any other run. That run did 199 of 200 answers, which flatters its energy (11,734 J), so it is excluded above. The frozen judge passes it (an errored request counts as a wrong answer). A replacement C run at 1200 MHz is queued after the 1.7B series.
+
+**2026-12-26 — Qwen3-1.7B step 2: result (`results/side_qwen3-1.7b.jsonl`). Rule MET; C saves 6.9% energy vs B.**
+- Clock sweep for B (one run each): p95 3.64 / 3.85 / 4.33 / 4.79 s at 750 / 650 / 550 / 450 MHz; limit 1.25 x stock = 3.88 s, so B = 650 MHz (margin 0.03 s in the sweep).
+- Mean of 3, B -> C: energy 8,874 -> 8,259 J (-6.9%); J/token -7.3%; J/correct 52.61 -> 49.26 (-6.4%); p50 2.11 -> 1.88 s (-11.0%); p95 3.82 -> 3.46 s (-9.5%); correct 168.7 -> 167.7. Stock A: 15,304 J, 91.64 J/correct, p95 3.10 s, 167.0 correct. C vs A: -46.0% energy.
+- Worst C 8,319 J < best B 8,859 J; J/correct 49.42 < 52.51. All six B/C runs are within the limits (p95 <= 3.88 s, >= 165 correct, >= 223.7 tokens), applied by hand from the harness records, not by the frozen judge. One C run had 166 correct.
+- Prediction 3-7%: right, at the top edge. The larger head share gives the larger saving: 2.9% on the 4B, 6.9% here. Two models are two points, not a law.
+
+**2026-12-26 — Replacement C run at 1200 MHz done** (last line of `results/clock_bc.jsonl`, 0 errors, judge PASS). With it and without `C-clk1200-20261226-183250-91d130`:
+- C C-clk1200-20261226-182933-91d130 11624 jt 0.2147 jc 64.22 p50 2.85 p95 4.87 corr 181 clk 1200.0 maxT 62.0 W 82.6 err 0 PASS
+- C C-clk1200-20261226-192852-91d130 11603 jt 0.2145 jc 62.38 p50 2.86 p95 4.78 corr 186 clk 1200.0 maxT 59.0 W 82.5 err 0 PASS
+- energy_j B 11988.0934 C 11613.3398 diff -3.13%  worstC 11623.6508 bestB 11958.9303 separated True
+- j_per_correct B 65.5087 C 63.3005 diff -3.37%  worstC 64.2191 bestB 65.3493 separated True
+- p95_e2e_s B 5.0621 C 4.8266 diff -4.65%  worstC 4.8701 bestB 5.0065 separated True
+- It ran about an hour after the other three, not interleaved with B. The conclusion is unchanged: no evidence that the saving grows with the clock.
+
+**2026-12-26 — C at a lower clock: plan (before the runs).** Question: can the latency the head frees be spent on a lower clock, for more energy saving at an acceptable p95? No code change (head.py `664b970fbe0ac768`).
+- Runs, in order: B 650, C 600, C 550, B 600, C 550, C 600, C 600, C 550, B 650 -> `results/low_clock.jsonl`. B 650 first and last checks drift; B 600 checks whether B could use that clock without the head (known so far: FP8 without Marlin at 600 had p95 10.57 s, `clk600-20261219-212000-d3404a`).
+- Prediction: C 600: p95 about 8.9 s (limit 9.2 s), PASS, energy 5-6% below B 650. C 550: p95 about 10 s, latency FAIL. B 600: latency FAIL.
+- Rule: a lower clock counts only if all 3 C runs at it pass the frozen judge and every one is below both B 650 runs in energy and J/correct. The gain over C 650 is a comparison with the earlier session, so it is indicative only.
+
+**2026-12-26 — C at a lower clock: result (`results/low_clock.jsonl`, 9 runs, 0 errors). Rule MET at 600 AND 550 MHz.**
+
+| Config | Runs | Energy J | J/token | J/correct | p50 s | p95 s | Correct | Judge |
+|---|---|---|---|---|---|---|---|---|
+| B 650 | 2 | 10,101 | 0.1870 | 55.51 | 5.06 | 8.60 | 182.0 | 2/2 PASS |
+| B 600 | 1 | 9,932 | 0.1832 | 54.87 | 5.29 | 9.35 | 181 | FAIL latency (cap 9.18) |
+| C 600 | 3 | 9,592 (-5.0%) | 0.1767 (-5.5%) | 52.51 (-5.4%) | 4.99 | 8.59 | 182.7 | 3/3 PASS |
+| C 550 | 3 | 9,368 (-7.3%) | 0.1738 (-7.1%) | 51.20 (-7.8%) | 5.21 | 8.89 | 183.0 | 3/3 PASS |
+
+- Percentages are vs B 650 in this session. Worst C 550: 9,404 J and 51.96 J/correct; best B 650: 10,071 J and 55.03. Drift between the first and last B 650: -0.6%.
+- Predictions: C 600 right on energy and verdict, p95 lower than expected (8.59 vs 8.9). **C 550 WRONG:** predicted a latency failure, passed 3/3 (p95 8.66, 8.92, 9.09). B 600 right, but one run and only 0.17 s over the cap.
+- C 550 has a thin margin: its worst p95 is 0.09 s under the cap. C 600 has 0.56 s.
+- This is a separate config from the plan's C, which keeps B's settings unchanged (headline still -2.9% for that comparison). Here kernel and clock change together. Not tested on held-out questions.
+
+**2026-12-26 — Full-load test of B vs C: plan and prediction, before any run. NOT started; needs the user's OK (new trace, small harness change).** Not part of the frozen experiment: own trace, own B runs, own results file.
+- Question: at 1.5 req/s the head makes each step about 10% cheaper, but the run takes about 8% more steps, so only 2.9% is left (`results/c_repeats_hardened.jsonl`; step counts estimated from request timings). Is most of that loss gone when the batch cannot shrink?
+- Hypothesis: when a queue is always waiting, a finished request is replaced at once. B and C then run the same number of steps, and the per-step saving reaches the total.
+- Load regimes, as used here (working definitions, not a standard):
+  - Light: no active request for a third of the time or more (on average about 1 active request or fewer).
+  - Medium: at least one active request 95% of the time or more, and no queue. The primary trace is here: 7.3 active on average, 1.2 s of 143 s with none.
+  - Full: requests are waiting in the queue, so the batch sits at its limit. It depends on the limit as well as the arrival rate.
+- Trace: the same 200 questions and `max_tokens`, all sent within about 0.2 s: `python trace/make_trace.py --rate 1000 --out trace/trace_full.jsonl`. Check that ids, prompts and gold match `trace/trace_r1.5.jsonl`.
+- **Batch limit is required.** With vLLM's default, far more than 64 requests could run at once (KV cache 54,272 tokens), nothing would queue for long, and the plugin hands batches above 64 to vLLM's own head. So B and C both get `--max-num-seqs`:
+  - Limit 8 (main test): close to the primary trace's average of 7.3, so mainly the queue changes.
+  - Limit 32 (second test): closer to a loaded server, still inside the kernel's limit of 64.
+- Fixed: B's settings, 650 MHz, start at or below 50 C, kernel `664b970fbe0ac768`. Order at each limit: B C C B B C; limit 8 first. 12 runs -> `results/full_load.jsonl`.
+- Harness change needed: save vLLM's `/metrics` after warm-up and again after the last response, both outside the energy window. Steps = change in the count of `vllm:iteration_tokens_total`; cross-check with `filter_steps` for C. The timing estimate used above does not work here, because request time includes queueing.
+- Report: energy, J/token, steps, J/step, wall time, tokens/s, correct, errors. The end of each run, when the queue is empty and the batch drains, is included in the energy and reported separately.
+- Prediction, limit 8: steps equal within 2%; J/token 7-10% below B (microbenchmark at M = 8: about 0.12 J saved of about 1.40 J per step, 8.6%); wall time 5-8% shorter.
+- Prediction, limit 32: steps equal within 2%; J/token 3-8% below B, less than at limit 8, because the rest of the step costs more while the head's saving stays about the same. Weaker prediction: the head's energy was never benchmarked above M = 10.
+- Rule, limit 8. Supported: steps within 2%, every C run below every B run in J/token, and a mean saving of 5% or more. Rejected: a mean saving below 4%, or 4% or more extra steps in C. Anything else is inconclusive. Limit 32 is reported either way.
+- Validity: 0 request errors, C's fallback steps only from start-up, correct answers within 2 of B's mean, mean output tokens at least 95% of B's. The frozen judge is not used: its baseline and latency limit are for 1.5 req/s, and request latency here is mostly queueing.
+- The 2.9% headline does not change whatever the result.
+
+**2026-12-27 — The output-head kernel is now called the Two-Pass Cauchy-Schwarz Filter.** Earlier entries above were updated to the new name; it was called the "certified head" when they were written. The method and the numbers are unchanged.
+- Changed: file, class, plugin, environment variable and option names (`--head two-pass-cauchy-schwarz`), and the counters `filter_steps` and `filter_rows`. Not changed: anything under `results/`, which is append-only and keeps the old name in run ids, settings and counters. The runbook checks accept both names.
+- The kernel hashes quoted in the 26 December entries are those of the files before the rename.
+- Checked after the rename (`results/raw/headcheck-20261227-rename/`): the kernel's code is identical apart from names, and 263 CPU tests pass. New hashes: `kernel/head.py` `0c27931d386dfd3f`, plugin `fb61ab84698b07e3`. `kernel.check_head`: 53,803 states, 0 mismatches, PASS.
+- `kernel.check_head_vllm` printed FAIL: 4 start-up fallbacks (warm-up requests at temperature 0.9, as before) and 1 different token in 53,854. FP64 replay: the filter's token scores 36.12526 against 36.03624, so it is the right one. Its score is 0.001 BF16 steps above a rounding midpoint; vLLM's head rounded it down to a tie and took the lower index. This meets the runbook's rule for rounding ties. No energy run was repeated.
