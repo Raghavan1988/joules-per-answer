@@ -1,0 +1,1 @@
+PYTHONPATH=./kernel/step_timer STEP_TIMER=./results/raw/steptime-B-20261227-110530/steps.jsonl serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --max-num-seqs 8 --quantization fp8 --linear-backend marlin
