@@ -1,0 +1,6 @@
+10:28:01 START C 550 try 1
+10:31:21   rc 0, seconds without AC 3, C-heldout-low550-20261227-102801-6004bc
+10:31:21   INVALID (AC cut) C-heldout-low550-20261227-102801-6004bc
+10:31:35 START C 550 try 2
+10:34:57   rc 0, seconds without AC 0, C-heldout-low550-20261227-103135-6004bc
+10:35:11 START C 600 try 1
