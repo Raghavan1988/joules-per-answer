@@ -138,6 +138,34 @@ B and C runs were interleaved, three of each per series, at 650 MHz:
 
 In every series, each C run used less energy than each B run. The kernel was made more robust between series, so the three are not repeats of identical code. J/correct also moves with a few answers changing either way, so energy is the steadier figure. With the final kernel, the combined saving from A to C is 39.4% in J/correct.
 
+### Time per step
+
+**With the filter, each decode step takes about 1.2 to 1.3 ms less at the same batch size.** Two independent measurements agree. Both use the 650 MHz setting, where the driver applies 660 MHz.
+
+The output head alone, benchmarked directly on recorded hidden states:
+
+| Batch size | BF16 head | Filter | Time saved | Energy per call |
+|---|---:|---:|---:|---:|
+| 1 | 1,982 us | 715 us | 1.27 ms | -67% |
+| 4 | 1,960 us | 762 us | 1.20 ms | -64% |
+| 8 | 1,992 us | 778 us | 1.21 ms | -63% |
+| 10 | 2,008 us | 791 us | 1.22 ms | -63% |
+
+A full step inside vLLM, estimated from the request timings of the final-kernel series, three runs each:
+
+| Full step | B | C | Change |
+|---|---:|---:|---:|
+| 4 requests running | 17.17 ms | 15.88 ms | -1.29 ms (-7.5%) |
+| 8 requests running | 19.11 ms | 17.88 ms | -1.23 ms (-6.4%) |
+| Average over the run | 18.91 ms | 17.38 ms | -1.53 ms (-8.1%) |
+| Energy per step | 1.37 J | 1.23 J | -10.5% |
+
+**Why 10.5% per step becomes 2.9% per run.** Faster answers overlap less, so the average batch falls from 7.4 to 6.8 requests and C needs about 8.5% more steps. The smaller batch is also why the average step improves by more than 1.3 ms.
+
+**How the full-step figures are estimated.** Each request's time per output token is fitted against the average number of requests running during it, separately for every run. The step count assumes each request produces its tokens evenly. Both include some prompt processing, so these are estimates, while the head benchmark is a direct measurement. For C, the estimated step count is about 3% below the count the plugin recorded, which includes warm-up.
+
+Sources: run `headbench-20261226-172143` in [results/head_bench.jsonl](results/head_bench.jsonl), and [results/c_repeats_floorfix.jsonl](results/c_repeats_floorfix.jsonl).
+
 ### Using the saved time for a lower clock
 
 This is a separate configuration, because the kernel and the clock change together. Source: [results/low_clock.jsonl](results/low_clock.jsonl).
