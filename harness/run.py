@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Optional
 
 from harness import client, gpu, workload
-from harness.config import DEFAULT_PORT, Config, vllm_command
+from harness.config import DEFAULT_PORT, Config, server_env, vllm_command
 from harness.energy import (Nvml, Sampler, busy_intervals_energy, coverage, integrate_power, write_samples_csv)
 from harness.grading import is_correct
 
@@ -129,13 +129,15 @@ def time_ordered_ok(samples) -> bool:
 def start_server(cfg: Config, port: int, log_path: Path, vllm_bin: str) -> subprocess.Popen:
     cmd = vllm_command(cfg, port=port, vllm_bin=vllm_bin)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    (log_path.parent / "cmd.txt").write_text(" ".join(cmd) + "\n")
+    env_note = "".join(f"{k}={v} " for k, v in server_env(cfg, str(log_path.with_name("head_stats.json"))).items())
+    (log_path.parent / "cmd.txt").write_text(env_note + " ".join(cmd) + "\n")
     log(f"starting server: {' '.join(cmd)}")
     logf = open(log_path, "w")
     # start_new_session=True puts vLLM (and its worker subprocesses) in their own process group whose id equals the
     # parent's pid. stop_server() signals that group, which contains only processes this run started.
     return subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True,
-                            env={**os.environ, "CUDA_VISIBLE_DEVICES": "0"})
+                            env={**os.environ, "CUDA_VISIBLE_DEVICES": "0",
+                                 **server_env(cfg, str(log_path.with_name("head_stats.json")))})
 
 
 def wait_healthy(proc: subprocess.Popen, base_url: str, log_path: Path, timeout_s: float = 900.0) -> float:
@@ -433,7 +435,8 @@ def _log_summary(rec: dict) -> None:
 # =====================================================================================================================
 def config_from_args(a: argparse.Namespace) -> Config:
     cfg = Config(clock_mhz=a.clock, max_num_seqs=a.max_num_seqs, quant=a.quant, kv_dtype=a.kv_dtype, spec=a.spec,
-                 spec_tokens=a.spec_tokens, max_tokens=a.max_tokens, label=a.label, extra_args=a.extra or [])
+                 spec_tokens=a.spec_tokens, max_tokens=a.max_tokens, label=a.label, head=a.head,
+                 extra_args=a.extra or [])
     if a.model:
         cfg.model = a.model
     return cfg
@@ -457,6 +460,7 @@ def main(argv=None) -> None:
     p.add_argument("--spec", default=None, help="ngram")
     p.add_argument("--spec-tokens", type=int, default=4)
     # cheat knobs
+    p.add_argument("--head", default=None, help="two-pass-cauchy-schwarz: our output head (config C)")
     p.add_argument("--max-tokens", type=int, default=None)
     p.add_argument("--model", default=None)
     p.add_argument("--extra", nargs=argparse.REMAINDER, help="extra raw args for vllm serve (must be last)")

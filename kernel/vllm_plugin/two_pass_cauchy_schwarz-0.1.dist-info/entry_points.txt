@@ -1,0 +1,2 @@
+[vllm.general_plugins]
+two_pass_cauchy_schwarz = two_pass_cauchy_schwarz_plugin:register

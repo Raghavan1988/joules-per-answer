@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Optional
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -52,6 +53,10 @@ class Config:
     spec: Optional[str] = None
     spec_tokens: int = 4            # number of speculative tokens proposed per step
 
+    # --- kernel (config C) --------------------------------------------------------------------------------------------
+    # head="two-pass-cauchy-schwarz" -> the output head runs kernel/head.py through kernel/vllm_plugin. None = vLLM's own head.
+    head: Optional[str] = None
+
     # --- cheat knobs (only used to TEST the judge and in the judge-off cheat demo) ------------------------------------
     # Override the trace's max_tokens (e.g. 256 = "answers cut in half"). None = use the trace value (512).
     max_tokens: Optional[int] = None
@@ -79,6 +84,8 @@ class Config:
         """Stable 10-char hash of everything that affects the measurement (i.e. all fields except `label`)."""
         d = self.to_dict()
         d.pop("label", None)
+        if d["head"] is None:       # added 2026-12-26: configs without it keep their old key
+            d.pop("head")
         blob = json.dumps(d, sort_keys=True).encode()
         return hashlib.sha256(blob).hexdigest()[:10]
 
@@ -102,11 +109,23 @@ class Config:
             parts.append(f"kv:{self.kv_dtype}")
         if self.spec:
             parts.append(f"{self.spec}{self.spec_tokens}")
+        if self.head:
+            parts.append(f"head:{self.head}")
         if self.max_tokens:
             parts.append(f"maxtok={self.max_tokens}")
         if self.model != FROZEN_MODEL:
             parts.append(self.model.split("/")[-1])
         return " ".join(parts)
+
+
+def server_env(cfg: Config, stats_path: str) -> dict[str, str]:
+    """Extra environment variables for the server: none, unless the config uses our output head."""
+    if cfg.head is None:
+        return {}
+    if cfg.head != "two-pass-cauchy-schwarz":
+        raise ValueError(f"unknown head {cfg.head!r}; only 'two-pass-cauchy-schwarz' exists")
+    plugin = Path(__file__).resolve().parent.parent / "kernel" / "vllm_plugin"
+    return {"PYTHONPATH": str(plugin), "TWO_PASS_CAUCHY_SCHWARZ": "1", "TWO_PASS_CAUCHY_SCHWARZ_STATS": stats_path}
 
 
 def vllm_command(cfg: Config, port: int = DEFAULT_PORT, vllm_bin: str = "vllm") -> list[str]:

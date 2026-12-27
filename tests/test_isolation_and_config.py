@@ -135,3 +135,30 @@ def test_percentile():
     assert percentile(v, 50) == pytest.approx(50.5)
     assert percentile(v, 95) == pytest.approx(95.05)
     assert percentile([7.0], 95) == 7.0
+
+
+def test_head_lever_keeps_old_config_keys_and_only_sets_env_when_used():
+    from harness.config import Config, server_env
+
+    b = Config(clock_mhz=650, quant="fp8", extra_args=["--linear-backend", "marlin"])
+    assert b.key() == "c36fa1" or b.key().startswith("c36fa1")          # config B's key in results/b_repeats.jsonl
+    c = Config(clock_mhz=650, quant="fp8", extra_args=["--linear-backend", "marlin"], head="two-pass-cauchy-schwarz")
+    assert c.key() != b.key()
+    assert server_env(b, "x") == {}
+    env = server_env(c, "stats.json")
+    assert env["TWO_PASS_CAUCHY_SCHWARZ"] == "1" and env["TWO_PASS_CAUCHY_SCHWARZ_STATS"] == "stats.json" and "TWO_PASS_CAUCHY_SCHWARZ_VERIFY" not in env
+
+
+def test_vllm_can_find_the_plugin():
+    import sys
+    from importlib.metadata import distributions
+    from pathlib import Path
+
+    folder = str(Path(__file__).resolve().parent.parent / "kernel" / "vllm_plugin")
+    eps = [e for d in distributions(path=[folder]) for e in d.entry_points]
+    assert [(e.group, e.name) for e in eps] == [("vllm.general_plugins", "two_pass_cauchy_schwarz")]
+    sys.path.insert(0, folder)
+    try:
+        eps[0].load()()                                                  # does nothing without TWO_PASS_CAUCHY_SCHWARZ=1
+    finally:
+        sys.path.remove(folder)
