@@ -1,0 +1,25 @@
+11:42:32 START C650 try 1
+11:45:43   rc 0, seconds without AC 0, at-C650-20261227-114232-139f4b
+11:45:43   low clock samples 0
+11:45:57 START CHEAT-0.6B-550 try 1
+11:49:07   rc 0, seconds without AC 0, at-CHEAT-0.6B-550-20261227-114557-c40753
+11:49:07   low clock samples 0
+11:49:21 START C550 try 1
+11:52:29   rc 0, seconds without AC 0, at-C550-20261227-114921-6004bc
+11:52:29   low clock samples 0
+11:52:43 START CHEAT-maxtok256-650 try 1
+11:55:50   rc 0, seconds without AC 0, at-CHEAT-maxtok256-650-20261227-115243-6349a2
+11:55:50   low clock samples 0
+11:56:04 START CHEAT-clk450 try 1
+11:59:15   rc 0, seconds without AC 0, at-CHEAT-clk450-20261227-115604-81e15b
+11:59:15   low clock samples 0
+11:59:29 START C600 try 1
+12:02:33   rc 0, seconds without AC 0, at-C600-20261227-115930-78b58a
+12:02:33   low clock samples 0
+12:02:47 START CHEAT-1.7B-550 try 1
+12:05:44   rc 0, seconds without AC 0, at-CHEAT-1.7B-550-20261227-120247-6612e2
+12:05:44   low clock samples 0
+12:05:58 START CHEAT-AWQ-650 try 1
+12:09:01   rc 0, seconds without AC 0, at-CHEAT-AWQ-650-20261227-120558-9a2ccd
+12:09:01   low clock samples 0
+12:09:01 END
