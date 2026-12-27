@@ -1,0 +1,2 @@
+[vllm.general_plugins]
+step_timer = step_timer_plugin:register
