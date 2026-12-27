@@ -1,0 +1,37 @@
+13:27:30 START check_head (rebuilds states cache)
+13:28:25 END check_head
+13:29:23 START check_head_ties
+13:31:48 END check_head_ties
+13:33:36 START memcheck (compute-sanitizer), gpu 50C
+13:34:02 END memcheck
+13:35:02 START memcheck controls + pool-off run
+13:35:31 END memcheck controls + pool-off run
+13:37:08 START vllm stress -> results/raw/headstress-20261226-133700
+13:38:54 END vllm stress
+13:40:29 START bench_head run (660 MHz)
+13:49:40 END bench_head run
+13:53:15 START tf32 iteration: probe
+13:53:34 START tf32 iteration: adversarial suite
+13:54:52 START tf32 iteration: raw TF32 mutant (BOUND_UP = 1.0), no mutants
+13:55:49 START tf32 iteration: check_head
+13:56:23 START tf32 iteration: memcheck, pool off
+13:56:49 END tf32 iteration checks
+13:59:36 START tf32 iteration: adversarial suite, revised checks
+14:00:49 START tf32 iteration: raw TF32 mutant, revised checks
+14:02:18 START tf32 iteration: bench_head run (660 MHz), gpu 50C
+14:11:29 END tf32 iteration (suite rc 0)
+14:12:16 START final kernel: check_head_ties
+14:14:40 START final kernel: vllm stress -> results/raw/headstress-20261226-141300
+14:16:25 END final kernel checks
+14:16:56 START energy run B
+14:20:18 END energy run B rc 0
+14:20:18 START energy run C
+14:23:39 END energy run C rc 0
+14:23:39 START energy run C
+14:27:02 END energy run C rc 0
+14:27:02 START energy run B
+14:30:36 END energy run B rc 0
+14:30:36 START energy run B
+14:34:07 END energy run B rc 0
+14:34:07 START energy run C
+14:37:45 END energy run C rc 0

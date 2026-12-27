@@ -1,0 +1,4 @@
+========= COMPUTE-SANITIZER
+control finished: one read of 4 bytes, one element past a 4000-byte tensor
+========= ERROR SUMMARY: 0 errors
+exit 0

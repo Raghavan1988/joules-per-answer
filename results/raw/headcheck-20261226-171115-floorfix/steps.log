@@ -1,0 +1,46 @@
+17:11:17 kernel 664b970fbe0ac768, apps: 0, gpu 46C
+17:11:17 START adversarial, kernel BEFORE the fix (expected: fails the new attack only)
+17:12:11   rc 1
+17:12:11 START adversarial, fixed kernel
+17:13:33   rc 0
+17:13:33 START check_head
+17:14:07   rc 0
+17:14:07 START memcheck, pool off
+17:14:33   rc 0
+17:14:33 START check_head_ties
+17:16:57   rc 0
+17:16:57 END correctness checks
+17:18:14 download Qwen3-1.7B rc 0
+17:18:20 phase 2: kernel 664b970fbe0ac768 plugin c7804f54f86104a2, 263 passed in 5.28s
+17:18:37 START vllm stress -> results/raw/headstress-20261226-171820, gpu 50C
+17:20:21   rc 0
+17:21:42 START bench_head run (660 MHz), gpu 50C
+17:30:56   rc 0
+17:30:56 START energy run B
+17:34:24   rc 0
+17:34:24 START energy run C
+17:37:47   rc 0
+17:37:47 START energy run C
+17:41:10   rc 0
+17:41:10 START energy run B
+17:44:32   rc 0
+17:44:32 START energy run B
+17:47:50   rc 0
+17:47:50 START energy run C
+17:51:09   rc 0
+All done.
+17:51:09 END phase 2
+17:51:29 START held-out H1 series
+17:51:29 START held-out B
+17:54:47   rc 0
+17:54:47 START held-out C
+17:58:08   rc 0
+17:58:08 START held-out C
+18:01:26   rc 0
+18:01:26 START held-out B
+18:04:50   rc 0
+18:04:50 START held-out B
+18:08:11   rc 0
+18:08:11 START held-out C
+18:11:36   rc 0
+18:11:36 END held-out

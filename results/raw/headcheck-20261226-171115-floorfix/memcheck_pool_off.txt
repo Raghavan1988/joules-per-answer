@@ -1,0 +1,7 @@
+========= COMPUTE-SANITIZER
+N 1040 K 256 tile 64: 524 calls
+N 1040 K 256 tile 128: 524 calls
+N 48 K 128 tile 64: 524 calls
+real head (151936, 2560): 36 calls
+workload finished
+========= ERROR SUMMARY: 0 errors

@@ -1,0 +1,91 @@
+Your GPU does not have native support for FP8 computation but FP8 quantization is being used. Weight-only FP8 compression will be used leveraging the Marlin kernel. This may degrade performance for compute-heavy workloads.
+M=8  r0 bf16          1993.8 us   94.4 W   188.30 mJ  660 MHz 61.0 C
+M=8  r0 certified      777.1 us   89.2 W    69.34 mJ  660 MHz 61.0 C
+M=8  r0 marlin-fp8    1051.4 us   90.3 W    94.95 mJ  660 MHz 61.0 C
+M=8  r0 marlin-int4    589.2 us   94.2 W    55.50 mJ  660 MHz 62.0 C
+M=8  r0 bf16-b        1993.3 us   94.8 W   188.93 mJ  660 MHz 61.0 C
+M=8  r1 bf16          1992.1 us   95.0 W   189.21 mJ  660 MHz 62.0 C
+M=8  r1 bf16-b        1991.9 us   95.1 W   189.47 mJ  660 MHz 62.0 C
+M=8  r1 marlin-int4    588.7 us   94.6 W    55.72 mJ  660 MHz 63.0 C
+M=8  r1 marlin-fp8    1050.0 us   90.7 W    95.23 mJ  660 MHz 62.0 C
+M=8  r1 certified      777.0 us   89.8 W    69.76 mJ  660 MHz 63.0 C
+M=8  r2 marlin-fp8    1050.3 us   90.6 W    95.20 mJ  660 MHz 62.0 C
+M=8  r2 marlin-int4    588.8 us   94.6 W    55.72 mJ  660 MHz 63.0 C
+M=8  r2 bf16-b        1990.5 us   95.4 W   189.81 mJ  660 MHz 63.0 C
+M=8  r2 bf16          1990.2 us   95.5 W   189.99 mJ  660 MHz 63.0 C
+M=8  r2 certified      777.1 us   90.0 W    69.94 mJ  660 MHz 63.0 C
+M=1  r0 bf16          1982.8 us   96.2 W   190.78 mJ  660 MHz 63.0 C
+M=1  r0 certified      714.2 us   89.2 W    63.74 mJ  660 MHz 63.0 C
+M=1  r0 marlin-fp8    1004.9 us   90.0 W    90.41 mJ  660 MHz 62.0 C
+M=1  r0 marlin-int4    552.8 us   95.0 W    52.50 mJ  660 MHz 63.0 C
+M=1  r1 bf16          1974.3 us   96.6 W   190.79 mJ  660 MHz 63.0 C
+M=1  r1 marlin-int4    552.6 us   95.1 W    52.57 mJ  660 MHz 64.0 C
+M=1  r1 marlin-fp8    1004.2 us   91.2 W    91.61 mJ  660 MHz 63.0 C
+M=1  r1 certified      714.2 us   89.6 W    64.02 mJ  660 MHz 64.0 C
+M=4  r0 bf16          1959.5 us   93.7 W   183.68 mJ  660 MHz 63.0 C
+M=4  r0 certified      760.8 us   88.0 W    66.91 mJ  660 MHz 64.0 C
+M=4  r0 marlin-fp8    1025.0 us   90.5 W    92.80 mJ  660 MHz 62.0 C
+M=4  r0 marlin-int4    568.2 us   94.9 W    53.93 mJ  660 MHz 63.0 C
+M=4  r1 bf16          1959.4 us   93.9 W   184.02 mJ  660 MHz 64.0 C
+M=4  r1 marlin-int4    567.9 us   94.8 W    53.83 mJ  660 MHz 64.0 C
+M=4  r1 marlin-fp8    1024.5 us   90.8 W    93.04 mJ  660 MHz 63.0 C
+M=4  r1 certified      760.7 us   87.8 W    66.82 mJ  660 MHz 64.0 C
+M=10 r0 bf16          2008.8 us   95.8 W   192.51 mJ  660 MHz 63.0 C
+M=10 r0 certified      790.3 us   90.8 W    71.74 mJ  660 MHz 64.0 C
+M=10 r0 marlin-fp8    1074.4 us   92.1 W    98.92 mJ  660 MHz 63.0 C
+M=10 r0 marlin-int4    716.3 us   91.5 W    65.53 mJ  660 MHz 64.0 C
+M=10 r1 bf16          2008.5 us   95.9 W   192.60 mJ  660 MHz 63.0 C
+M=10 r1 marlin-int4    716.2 us   91.5 W    65.57 mJ  660 MHz 64.0 C
+M=10 r1 marlin-fp8    1074.4 us   92.3 W    99.13 mJ  660 MHz 63.0 C
+M=10 r1 certified      790.7 us   90.9 W    71.87 mJ  660 MHz 64.0 C
+
+headbench-20261226-140218
+ M impl              us      W   uJ/call   vs bf16 (paired by round: mean, range)
+ 8 bf16          1992.0   95.0  189164.2    +0.00%  [+0.00, +0.00] sd 0.00
+ 8 certified      777.1   89.7   69680.7   -63.16%  [-63.19, -63.13] sd 0.09
+ 8 marlin-fp8    1050.6   90.5   95126.5   -49.71%  [-49.89, -49.58] sd 0.32
+ 8 marlin-int4    588.9   94.5   55650.5   -70.58%  [-70.67, -70.52] sd 0.27
+ 8 bf16-b        1991.9   95.1  189404.9    +0.13%  [-0.09, +0.34] sd 0.22
+ 1 bf16          1978.5   96.4  190781.6    +0.00%  [+0.00, +0.00] sd 0.00
+ 1 certified      714.2   89.4   63876.9   -66.52%  [-66.59, -66.45] sd 0.31
+ 1 marlin-fp8    1004.5   90.6   91011.4   -52.30%  [-52.61, -51.98] sd 0.93
+ 1 marlin-int4    552.7   95.0   52536.8   -72.46%  [-72.48, -72.44] sd 0.09
+ 4 bf16          1959.4   93.8  183853.7    +0.00%  [+0.00, +0.00] sd 0.00
+ 4 certified      760.7   87.9   66867.1   -63.63%  [-63.69, -63.57] sd 0.22
+ 4 marlin-fp8    1024.7   90.7   92920.7   -49.46%  [-49.48, -49.44] sd 0.06
+ 4 marlin-int4    568.0   94.9   53880.3   -70.69%  [-70.75, -70.64] sd 0.27
+10 bf16          2008.6   95.9  192552.6    +0.00%  [+0.00, +0.00] sd 0.00
+10 certified      790.5   90.8   71806.4   -62.71%  [-62.73, -62.68] sd 0.09
+10 marlin-fp8    1074.4   92.2   99024.7   -48.57%  [-48.61, -48.53] sd 0.11
+10 marlin-int4    716.2   91.5   65548.7   -65.96%  [-65.96, -65.96] sd 0.01
+
+Mean over M (log-ratio, equal weights), implementations measured at every M:
+   certified    -64.04% vs bf16
+   marlin-fp8   -50.03% vs bf16
+   marlin-int4  -70.02% vs bf16
+
+headbench-20261226-140218
+ M impl              us      W   uJ/call   vs marlin-fp8 (paired by round: mean, range)
+ 8 bf16          1992.0   95.0  189164.2   +98.85%  [+98.32, +99.57] sd 0.32
+ 8 certified      777.1   89.7   69680.7   -26.75%  [-26.97, -26.54] sd 0.30
+ 8 marlin-fp8    1050.6   90.5   95126.5    +0.00%  [+0.00, +0.00] sd 0.00
+ 8 marlin-int4    588.9   94.5   55650.5   -41.50%  [-41.54, -41.47] sd 0.07
+ 8 bf16-b        1991.9   95.1  189404.9   +99.11%  [+98.96, +99.38] sd 0.12
+ 1 bf16          1978.5   96.4  190781.6   +109.63%  [+108.26, +111.01] sd 0.93
+ 1 certified      714.2   89.4   63876.9   -29.81%  [-30.12, -29.50] sd 0.62
+ 1 marlin-fp8    1004.5   90.6   91011.4    +0.00%  [+0.00, +0.00] sd 0.00
+ 1 marlin-int4    552.7   95.0   52536.8   -42.27%  [-42.61, -41.93] sd 0.84
+ 4 bf16          1959.4   93.8  183853.7   +97.86%  [+97.78, +97.94] sd 0.06
+ 4 certified      760.7   87.9   66867.1   -28.04%  [-28.18, -27.90] sd 0.28
+ 4 marlin-fp8    1024.7   90.7   92920.7    +0.00%  [+0.00, +0.00] sd 0.00
+ 4 marlin-int4    568.0   94.9   53880.3   -42.01%  [-42.15, -41.88] sd 0.32
+10 bf16          2008.6   95.9  192552.6   +94.45%  [+94.30, +94.60] sd 0.11
+10 certified      790.5   90.8   71806.4   -27.49%  [-27.50, -27.48] sd 0.02
+10 marlin-fp8    1074.4   92.2   99024.7    +0.00%  [+0.00, +0.00] sd 0.00
+10 marlin-int4    716.2   91.5   65548.7   -33.81%  [-33.85, -33.76] sd 0.10
+
+Mean over M (log-ratio, equal weights), implementations measured at every M:
+   bf16         +100.12% vs marlin-fp8
+   certified    -28.03% vs marlin-fp8
+   marlin-int4  -40.00% vs marlin-fp8
+exit 0

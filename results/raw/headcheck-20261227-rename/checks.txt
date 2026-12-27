@@ -1,0 +1,8 @@
+53803 positions from marlin-clk650-20261219-215914-c36fa1; screen reads 0.205 GB, BF16 head 0.778 GB
+mismatches vs exact reference: 0   []
+differences from PyTorch's BF16 head + argmax: 0 (0.000%); of the same scores, argmax tie rule alone: 0
+rescored 16-token blocks per row: mean 9.3, median/p90/p99/max [2.0, 14.0, 135.9805145263672, 3817.0]; mean bytes 0.76 MB per row
+GATE PASS
+[run 09:52:52] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+53888 tokens served; {'filter_steps': 6796, 'filter_rows': 53854, 'fallback_steps': 4, 'verify': True, 'verify_mismatches': 1}
+GATE FAIL

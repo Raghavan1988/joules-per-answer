@@ -1,0 +1,7 @@
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights:  99%|█████████▊| 393/398 [00:00<00:00, 3929.53it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 3970.82it/s]
+53803 positions from marlin-clk650-20261219-215914-c36fa1; screen reads 0.205 GB, BF16 head 0.778 GB
+mismatches vs exact reference: 0   []
+differences from PyTorch's BF16 head + argmax: 0 (0.000%); of the same scores, argmax tie rule alone: 0
+rescored 16-token blocks per row: mean 8.9, median/p90/p99/max [2.0, 13.0, 126.98051452636719, 3676.0]; mean bytes 0.73 MB per row
+GATE PASS
+exit 0

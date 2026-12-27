@@ -1,0 +1,6 @@
+53803 positions from marlin-clk650-20261219-215914-c36fa1; screen reads 0.205 GB, BF16 head 0.778 GB
+mismatches vs exact reference: 0   []
+differences from PyTorch's BF16 head + argmax: 0 (0.000%); of the same scores, argmax tie rule alone: 0
+rescored 16-token blocks per row: mean 9.0, median/p90/p99/max [2.0, 13.0, 129.0, 3731.0]; mean bytes 0.74 MB per row
+GATE PASS
+exit 0

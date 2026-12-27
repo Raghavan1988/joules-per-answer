@@ -1,0 +1,122 @@
+========= COMPUTE-SANITIZER
+========= Invalid __global__ read of size 4 bytes
+=========     at overrun+0x280 in check_head_memcheck.py:55
+=========     by thread (121,0,0) in block (0,0,0)
+=========     Access to 0x7d0ebf400fa0 is out of bounds
+=========     and is 1 bytes after the nearest allocation at 0x7d0ebf400000 of size 4,000 bytes
+=========     Saved host backtrace up to driver entry point at kernel launch time
+=========         Host Frame: launchKernel [0x822d] in cuda_utils.cpython-312-x86_64-linux-gnu.so
+=========         Host Frame: cfunction_call [0x14081b0] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x1419689] in python
+=========         Host Frame: _PyObject_Call_Prepend [0x1410b6f] in python
+=========         Host Frame: slot_tp_call [0x1471c67] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x1424993] in python
+=========         Host Frame: method_vectorcall [0x1414c8f] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x142925a] in python
+=========         Host Frame: PyEval_EvalCode [0x147091d] in python
+=========         Host Frame: builtin_exec [0x1472ecb] in python
+=========         Host Frame: cfunction_vectorcall_FASTCALL_KEYWORDS [0x14064fc] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x141983b] in python
+=========         Host Frame: pymain_run_module [0x15817b7] in python
+=========         Host Frame: Py_RunMain [0x1581218] in python
+=========         Host Frame: pymain_main [0x1580e8e] in python
+=========         Host Frame: main [0x1580cf7] in python
+========= 
+========= Program hit cudaErrorLaunchFailure (error 719) due to "unspecified launch failure" on CUDA API call to cudaDeviceSynchronize.
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: c10::cuda::device_synchronize() [0x50c09] in libc10_cuda.so
+=========         Host Frame: THCPModule_cudaSynchronize(_object*, _object*) [0xf0b234] in libtorch_python.so
+=========         Host Frame: cfunction_vectorcall_NOARGS [0x14136c2] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x141983b] in python
+=========         Host Frame: PyEval_EvalCode [0x147091d] in python
+=========         Host Frame: builtin_exec [0x1472ecb] in python
+=========         Host Frame: cfunction_vectorcall_FASTCALL_KEYWORDS [0x14064fc] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x141983b] in python
+=========         Host Frame: pymain_run_module [0x15817b7] in python
+=========         Host Frame: Py_RunMain [0x1581218] in python
+=========         Host Frame: pymain_main [0x1580e8e] in python
+=========         Host Frame: main [0x1580cf7] in python
+========= 
+========= Program hit cudaErrorLaunchFailure (error 719) due to "unspecified launch failure" on CUDA API call to cudaGetLastError.
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: c10::cuda::c10_cuda_check_implementation(int, char const*, char const*, unsigned int, bool, c10::cuda::CUDAErrorLogCapture*) [0x4f93e] in libc10_cuda.so
+=========         Host Frame: c10::cuda::device_synchronize() [0x50c2c] in libc10_cuda.so
+=========         Host Frame: THCPModule_cudaSynchronize(_object*, _object*) [0xf0b234] in libtorch_python.so
+=========         Host Frame: cfunction_vectorcall_NOARGS [0x14136c2] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x141983b] in python
+=========         Host Frame: PyEval_EvalCode [0x147091d] in python
+=========         Host Frame: builtin_exec [0x1472ecb] in python
+=========         Host Frame: cfunction_vectorcall_FASTCALL_KEYWORDS [0x14064fc] in python
+=========         Host Frame: _PyEval_EvalFrameDefault [0x141983b] in python
+=========         Host Frame: pymain_run_module [0x15817b7] in python
+=========         Host Frame: Py_RunMain [0x1581218] in python
+=========         Host Frame: pymain_main [0x1580e8e] in python
+=========         Host Frame: main [0x1580cf7] in python
+========= 
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/raghavan/joules-per-answer/kernel/check_head_memcheck.py", line 86, in <module>
+    main()
+  File "/home/raghavan/joules-per-answer/kernel/check_head_memcheck.py", line 70, in main
+    return control()
+           ^^^^^^^^^
+  File "/home/raghavan/joules-per-answer/kernel/check_head_memcheck.py", line 59, in control
+    torch.cuda.synchronize()
+  File "/home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py", line 1281, in synchronize
+    return torch._C._cuda_synchronize()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: unspecified launch failure
+Search for `cudaErrorLaunchFailure' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+The CUDA driver logged these messages, which may provide useful details:
+Returning 719 (CUDA_ERROR_LAUNCH_FAILED) from cuCtxSynchronize_v2
+
+
+========= CUDA API Error: Sticky error detected
+========= 
+========= Program hit cudaErrorLaunchFailure (error 719) due to "unspecified launch failure" on CUDA API call to cudaFree.
+========= 
+========= Program hit cudaErrorLaunchFailure (error 719) due to "unspecified launch failure" on CUDA API call to cudaGetLastError.
+========= 
+terminate called after throwing an instance of 'c10::AcceleratorError'
+  what():  CUDA error: unspecified launch failure
+Search for `cudaErrorLaunchFailure' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+The CUDA driver logged these messages, which may provide useful details:
+Sticky error detected
+Returning 719 (CUDA_ERROR_LAUNCH_FAILED) from cuMemFree_v2
+
+
+Exception raised from uncached_delete at /__w/pytorch/pytorch/c10/cuda/CUDACachingAllocator.cpp:4518 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7d0ffc35e60d in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: <unknown function> + 0xc4f4 (0x7d10030614f4 in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libc10_cuda.so)
+frame #2: <unknown function> + 0x13699 (0x7d1003068699 in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libc10_cuda.so)
+frame #3: <unknown function> + 0x88d54 (0x7d0ffc33cd54 in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #4: c10::TensorImpl::~TensorImpl() + 0x9 (0x7d0ffc336869 in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #5: <unknown function> + 0x8a3285 (0x7d0f786a3285 in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #6: <unknown function> + 0x8a3311 (0x7d0f786a3311 in /home/raghavan/joules-per-answer/.venv/lib/python3.12/site-packages/torch/lib/libtorch_python.so)
+frame #7: /home/raghavan/joules-per-answer/.venv/bin/python() [0x16322ec]
+frame #8: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1631d2b]
+frame #9: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1631a3d]
+frame #10: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1631a60]
+frame #11: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1631a60]
+frame #12: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1631a60]
+frame #13: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1631a60]
+frame #14: PyDict_SetItem + 0x507 (0x1665107 in /home/raghavan/joules-per-answer/.venv/bin/python)
+frame #15: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1762e59]
+frame #16: /home/raghavan/joules-per-answer/.venv/bin/python() [0x1762fd6]
+frame #17: Py_FinalizeEx + 0x231 (0x1761ef1 in /home/raghavan/joules-per-answer/.venv/bin/python)
+frame #18: Py_RunMain + 0x3c4 (0x1780260 in /home/raghavan/joules-per-answer/.venv/bin/python)
+frame #19: /home/raghavan/joules-per-answer/.venv/bin/python() [0x177fe8f]
+frame #20: /home/raghavan/joules-per-answer/.venv/bin/python() [0x177fcf8]
+frame #21: <unknown function> + 0x29d90 (0x7d1003a29d90 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #22: __libc_start_main + 0x80 (0x7d1003a29e40 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #23: _start + 0x29 (0x17beca9 in /home/raghavan/joules-per-answer/.venv/bin/python)
+
+========= Error: process didn't terminate successfully
+========= Target application returned an error
+========= ERROR SUMMARY: 6 errors
+exit 3

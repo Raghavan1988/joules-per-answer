@@ -1,0 +1,47 @@
+kernel.head: 53803 real states from marlin-clk650-20261219-215914-c36fa1; max |x| 196.0, smallest non-zero |x| 1.72e-05
+  real states, batch sizes 1-64: {"rows": 53803, "unpruned_rows": 2158, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-100: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-40: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-24: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-20: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-17: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-14: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^-8: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^4: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^7: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^8: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^9: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^10: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^12: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^16: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^24: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^60: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  scaled by 2^100: {"rows": 1536, "unpruned_rows": 226, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  error vector +e: {"rows": 3072, "unpruned_rows": 409, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  error vector -e: {"rows": 3072, "unpruned_rows": 409, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  error vector e_i - e_j: {"rows": 3072, "unpruned_rows": 409, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  error vector + real/64: {"rows": 3072, "unpruned_rows": 409, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  projected near-ties: {"rows": 5979, "unpruned_rows": 750, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: gauss 0.001: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: gauss 1: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: gauss 30: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: gauss 1000: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: cauchy: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: sparse 1: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: sparse 2: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: sparse 16: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: constant: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: own row: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: minus own row: {"rows": 1536, "unpruned_rows": 238, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: zeros: {"rows": 64, "unpruned_rows": 64, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  random: minus zeros: {"rows": 64, "unpruned_rows": 64, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0}
+  non-finite rows: {"batches": 72, "invalid_ids": 0, "other_rows_wrong": 0}
+  bound, real states: {"rows": 1016, "blocks_checked": 9647936, "certificate_violations": 0, "max_bound_used": 0.3096919179135652, "p999_bound_used": 0.3046509098880881, "min_margin_over_bound": 0.45084538406282726, "max_screen_rounding_over_allowance": 0.0014310958365222142, "max_ub_shortfall_over_allowance": -0.7999897395209699, "max_ub_excess_over_allowance": 0.542231525490317, "max_ub_excess_over_bound": 0.0028881218508506378}
+  bound, error vectors: {"rows": 512, "blocks_checked": 4861952, "certificate_violations": 0, "max_bound_used": 0.9916673019776207, "p999_bound_used": 0.9916022289173763, "min_margin_over_bound": 0.011294119045405322, "max_screen_rounding_over_allowance": 0.0002178647244359712, "max_ub_shortfall_over_allowance": -0.933969770803785, "max_ub_excess_over_allowance": 0.5301569246630213, "max_ub_excess_over_bound": 0.00283514440437352}
+  bound, near-ties: {"rows": 499, "blocks_checked": 4738504, "certificate_violations": 0, "max_bound_used": 0.3197340300138254, "p999_bound_used": 0.3142028595447045, "min_margin_over_bound": 0.43502678472598616, "max_screen_rounding_over_allowance": 0.001294908755800588, "max_ub_shortfall_over_allowance": -0.8024845226634624, "max_ub_excess_over_allowance": 0.5330506437705003, "max_ub_excess_over_bound": 0.0028444394776050213}
+  mutants: {"error norms zero": {"real": 2021, "error vectors": 1117, "near-ties": 536, "real x 2^20": 0, "real x 2^-26": 0, "screen error / allowance": 0.013, "alone in block": 275, "killed": true}, "error norms halved": {"real": 0, "error vectors": 394, "near-ties": 0, "real x 2^20": 0, "real x 2^-26": 0, "screen error / allowance": 0.421, "alone in block": 183, "killed": true}, "error norms x0.9": {"real": 0, "error vectors": 0, "near-ties": 0, "real x 2^20": 0, "real x 2^-26": 0, "screen error / allowance": 0.511, "alone in block": 48, "killed": true}, "error norms x0.97": {"real": 0, "error vectors": 0, "near-ties": 0, "real x 2^20": 0, "real x 2^-26": 0, "screen error / allowance": 0.521, "alone in block": 4, "killed": true}, "scales of two groups swapped": {"real": 0, "error vectors": 0, "near-ties": 0, "real x 2^20": 0, "real x 2^-26": 0, "screen error / allowance": 68.251, "alone in block": 0, "killed": true}, "rounding and range column zero": {"real": 0, "error vectors": 0, "near-ties": 0, "real x 2^20": 1536, "real x 2^-26": 0, "screen error / allowance": 0.525, "alone in block": 0, "killed": true}, "seed floor without its rounding allowance": {"leader at a rounding midpoint": 1511, "killed": true}}
+  repeatable: {"50 repeats identical": true, "CUDA graph replay equals eager": true}
+  error vector, winner alone in its block: {"rows": 384, "unpruned_rows": 384, "prune_errors": 0, "differs_from_cublas": 0, "invalid_ids": 0, "rows_where_that_token_wins": 189}
+  synthetic heads: {"heads": 7, "rows": 16264, "prune_errors": 0, "differs_from_cublas": 0, "tie_rows": 54, "tie_wrong": 0, "invalid_ids": 0, "per_head": {"N 16 K 128 tile 64 M 1": [0, 0], "N 48 K 256 tile 64 M 16": [0, 0], "N 1040 K 256 tile 64 M 64": [0, 0], "N 1040 K 256 tile 128 M 16": [0, 0], "N 4112 K 128 tile 64 M 64": [0, 0], "N 4112 K 3968 tile 64 M 16": [0, 0], "N 8192 K 2560 tile 128 M 64": [0, 0]}}
+  leader at a rounding midpoint, int4-exact head: {"rows": 98304, "unpruned_rows": 98304, "prune_errors": 0, "differs_from_cublas": 10574, "invalid_ids": 0}
+{"impl": "kernel.head", "exps": "-100,-40,-24,-20,-17,-14,-8,4,7,8,9,10,12,16,24,60,100", "rows": 230158, "rows_also_run_unpruned": 126084, "prune_errors": 0, "invalid_ids": 0, "certificate_violations": 0, "differs_from_cublas": 10574, "screen_rounding_within_allowance": true, "mutants_survived": [], "seconds": 81.0, "gate": "PASS"}

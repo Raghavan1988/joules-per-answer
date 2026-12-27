@@ -1,0 +1,17 @@
+[
+ {
+  "batch": 8,
+  "ref": 11,
+  "ours": 279,
+  "exact_scores": [
+   36.03623707618681,
+   36.12525813013781
+  ],
+  "steps_from_midpoint": [
+   0.3550516952527687,
+   0.0010325205512344837
+  ],
+  "ours_right_by_exact_arithmetic": true,
+  "accepted": true
+ }
+]

@@ -1,0 +1,51 @@
+{
+ "trace": "trace/decode.jsonl",
+ "concurrency": 48,
+ "phase_a": {
+  "requests": 200,
+  "tokens": 87657,
+  "flush_tokens": 512,
+  "certified_steps_at_least": 1884,
+  "certified_rows_at_least": 87604,
+  "mean_rows_per_step": 46.5,
+  "fallback_steps": 4,
+  "mismatches": 0
+ },
+ "phase_b": {
+  "requests_ok_by_kind": {
+   "greedy": [
+    20,
+    20
+   ],
+   "sampled": [
+    20,
+    20
+   ],
+   "logprobs": [
+    20,
+    20
+   ],
+   "penalty": [
+    20,
+    20
+   ],
+   "one-token": [
+    20,
+    20
+   ],
+   "dropped": [
+    20,
+    20
+   ]
+  },
+  "certified_steps": 561,
+  "fallback_steps": 1239,
+  "healthy_after": true,
+  "answers_after": true
+ },
+ "mismatches_counted": 0,
+ "mismatches_saved": 0,
+ "mismatches_accepted": 0,
+ "mismatch_detail": [],
+ "gate": "PASS"
+}

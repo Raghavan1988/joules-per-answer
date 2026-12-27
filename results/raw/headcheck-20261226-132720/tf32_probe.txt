@@ -1,0 +1,10 @@
+Your GPU does not have native support for FP8 computation but FP8 quantization is being used. Weight-only FP8 compression will be used leveraging the Marlin kernel. This may degrade performance for compute-heavy workloads.
+certified block_n 64 chunk 32: 778 us
+certified block_n 128 chunk 32: 773 us
+certified block_n 64 chunk 64: 807 us
+certified block_n 128 chunk 64: 802 us
+bf16            2004 us   same token as bf16: 400/400
+certified        798 us   same token as bf16: 400/400
+marlin-fp8      1058 us   same token as bf16: 398/400
+marlin-int4      591 us   same token as bf16: 397/400
+exit 0
