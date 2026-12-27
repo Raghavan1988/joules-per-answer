@@ -1,0 +1,8 @@
+[run 18:12:08] repeat 1/1
+[run 18:12:08] === side-A-20261226-181208-1818cf  [clk=dflt Qwen3-1.7B]  -> results/side_qwen3-1.7b.jsonl
+[run 18:12:10] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-1.7B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model
+[run 18:12:46] server healthy after 36s; warming up
+[gpu] cooling: 57°C -> target ≤50°C
+[run 18:13:03] start temp 50°C (threshold 50°C), clock 1815 MHz; measuring
+[run 18:15:25] stopping server
+[run 18:15:26] done: wall=140.1s  E=15297J (mean 109.2W; nvml counter says 22391.421 J, diagnostic only)  acc=0.835  p95=3.08s  tok=235  J/correct=91.60084269699918  clk=1890MHz  Tmax=68.0°C  errors=0  max send lag=0.003s

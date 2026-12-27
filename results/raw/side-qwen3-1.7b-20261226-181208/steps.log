@@ -1,0 +1,31 @@
+18:12:08 START stock run
+18:15:26 START states
+18:15:36 START check_head
+18:16:58 START bench
+18:26:07 END side step 1
+18:52:47 START side-A
+18:55:56   rc 0
+18:55:56 START side-A
+18:59:07   rc 0
+18:59:07 START side-B-sweep
+19:02:26   rc 0
+19:02:26 START side-B-sweep
+19:05:25   rc 0
+19:05:25 START side-B-sweep
+19:08:22   rc 0
+19:08:22 START side-B-sweep
+19:11:18   rc 0
+19:11:18 B clock 650
+19:11:18 START side-B
+19:14:13   rc 0
+19:14:13 START side-C
+19:17:07   rc 0
+19:17:07 START side-C
+19:20:02   rc 0
+19:20:02 START side-B
+19:22:55   rc 0
+19:22:55 START side-B
+19:25:48   rc 0
+19:25:48 START side-C
+19:28:38   rc 0
+19:28:38 END side step 2

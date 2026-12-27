@@ -1,0 +1,2 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 31441.86it/s]
+Qwen/Qwen3-1.7B: (46827, 2048) states, head (151936, 2048) torch.bfloat16, answers from side-A-20261226-181208-1818cf

@@ -1,0 +1,5 @@
+46827 positions from Qwen/Qwen3-1.7B side-A-20261226-181208-1818cf; screen reads 0.165 GB, BF16 head 0.622 GB
+mismatches vs exact reference: 0   []
+differences from PyTorch's BF16 head + argmax: 0 (0.000%); of the same scores, argmax tie rule alone: 0
+rescored 16-token blocks per row: mean 32.5, median/p90/p99/max [3.0, 38.0, 653.0, 5215.0]; mean bytes 2.66 MB per row
+GATE PASS
