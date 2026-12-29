@@ -1,0 +1,6 @@
+[run 10:40:19] repeat 1/1
+[run 10:40:19] === C-heldout-low600-20261227-104019-78b58a  [clk=600 fp8 head:certified]  -> results/low_clock_heldout_r2.jsonl
+[run 10:40:21] starting server: /home/raghavan/joules-per-answer/.venv/bin/vllm serve Qwen/Qwen3-4B --max-model-len 4096 --gpu-memory-utilization 0.85 --seed 0 --port 8000 --served-model-name model --quantization fp8 --linear-backend marlin
+[run 10:40:53] server healthy after 32s; warming up
+[gpu] cooling: 53°C -> target ≤50°C
+[run 10:41:03] start temp 50°C (threshold 50°C), clock 600 MHz; measuring
